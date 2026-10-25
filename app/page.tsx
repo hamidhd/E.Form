@@ -38,9 +38,21 @@ import {
   Archive,
   Plus,
   Users,
+  UserPlus,
+  FilePlus,
+  Sparkles,
 } from 'lucide-react';
 import { PersonnelArchiveModal } from '@/components/PersonnelArchiveModal';
 import { SaveToArchiveModal } from '@/components/SaveToArchiveModal';
+import { ConfirmClearModal } from '@/components/ConfirmClearModal';
+import { SaveNewPersonnelModal } from '@/components/SaveNewPersonnelModal';
+import {
+  getCustomPersonnel,
+  saveCustomPerson,
+  deleteCustomPerson,
+  getAllPersonnel,
+  generateNextPersonnelCode,
+} from '@/lib/customPersonnelStore';
 import {
   PersonnelArchiveRecord,
   getArchiveRecords,
@@ -194,7 +206,180 @@ function buildFormDataForPerson(person: Person | null): FormDataState {
   };
 }
 
+function createBlankFormData(): FormDataState {
+  const today = getTodayShamsiDate();
+  return {
+    ...INITIAL_FORM_STATE,
+    examDate: today,
+    signDate: today,
+    fileNumber: '',
+    employeeId: '',
+    fullName: '',
+    fatherName: '',
+    gender: 'male',
+    marital: 'married',
+    childrenCount: '',
+    birthYear: '',
+    nationalId: '',
+    militaryStatus: 'served',
+    militaryBranch: '',
+    exemptionReason: '',
+    workplaceAddress: 'شهرک صنعتی شرق بلوار جمهوری نبش میدان نبوت  شرکت دانیال استیل',
+    curJobTitle: '',
+    curJobDuty: '',
+    curJobStartDate: '',
+    curJobEndDate: 'تاکنون',
+    curJobChangeReason: '',
+    prvJobTitle: '',
+    prvJobDuty: '',
+    prvJobStartDate: '',
+    prvJobEndDate: '',
+    prvJobChangeReason: '',
+    curHazards: {},
+    prvHazards: {},
+    previousJobHazards: '',
+    hazardNotes: '',
+    expertOpinion: '',
+    expertName: 'حمید رفیعیان',
+    audiometry: {
+      ...INITIAL_AUDIOMETRY_STATE,
+      patientName: '',
+      patientAge: '',
+      patientJob: '',
+      patientFileNo: '',
+      patientDate: today,
+      rightAC: {},
+      rightBC: {},
+      leftAC: {},
+      leftBC: {},
+      satRight: '',
+      satLeft: '',
+      srtRight: '',
+      srtLeftMask: '',
+      srtLeft: '',
+      srtRightMask: '',
+      sdsRightScore: '',
+      sdsRightHL: '',
+      sdsRightSL: '',
+      sdsRightLeftMask: '',
+      sdsLeftScore: '',
+      sdsLeftHL: '',
+      sdsLeftSL: '',
+      sdsLeftRightMask: '',
+      uclRight: '',
+      uclLeft: '',
+      reportNotes: '',
+      audioExamDate: today,
+      signDate: today,
+    },
+    medicalHistory: {
+      ...INITIAL_MEDICAL_HISTORY_STATE,
+      hospitalization: '',
+      workAccidents: '',
+      sickLeaves: '',
+      medications: '',
+      notes: '',
+      smoking: {
+        status: 'no',
+        type: 'سیگار',
+        dailyAmount: '',
+        durationYears: '',
+        startAge: '',
+      },
+      alcoholSubstance: {
+        status: 'no',
+        details: '',
+      },
+      femaleInfo: {
+        pregnancies: '',
+        deliveries: '',
+        abortions: '',
+        complications: '',
+      },
+      section5Exam: INITIAL_MEDICAL_HISTORY_STATE.section5Exam
+        ? {
+            ...INITIAL_MEDICAL_HISTORY_STATE.section5Exam,
+            vitalSigns: {
+              examDate: today,
+              weight: '',
+              height: '',
+              bloodPressure: '',
+              pulseRate: '',
+            },
+          }
+        : undefined,
+    },
+    physicalExam: {
+      ...INITIAL_PHYSICAL_EXAM_STATE,
+      generalDoctorNotes: '',
+      page4Exam: INITIAL_PHYSICAL_EXAM_STATE.page4Exam
+        ? {
+            ...INITIAL_PHYSICAL_EXAM_STATE.page4Exam,
+            doctorInfo: {
+              doctorName: '',
+              medicalCouncilCode: '',
+              examDate: today,
+            },
+            otherFindings: '',
+          }
+        : undefined,
+    },
+    paraclinical: {
+      ...INITIAL_PARACLINICAL_STATE,
+      ecg: {
+        rhythm: '',
+        rate: '',
+        interpretation: '',
+        result: 'normal',
+      },
+      cxr: {
+        date: '',
+        interpretation: '',
+        result: 'normal',
+      },
+      fitness: {
+        summary: '',
+        status: 'fit',
+        conditionalRestrictions: '',
+        recommendations: '',
+        nextExamDate: '',
+        doctorName: '',
+        medicalCouncilCode: '',
+        examDate: today,
+      },
+      page5Data: {
+        ...INITIAL_PARACLINICAL_STATE.page5Data!,
+        labTests: {
+          ...INITIAL_PARACLINICAL_STATE.page5Data!.labTests,
+          examDate: today,
+        },
+      },
+    },
+    finalOpinion: {
+      ...INITIAL_FINAL_OPINION_STATE,
+      cxrFindings: '',
+      cxrDate: '',
+      ecgFindings: '',
+      ecgDate: '',
+      otherImagingResults: '',
+      referrals: [
+        { id: 1, date: '', referralReason: '', specialtyType: '', referralResult: '' },
+        { id: 2, date: '', referralReason: '', specialtyType: '', referralResult: '' },
+      ],
+      fitnessResult: 'fit',
+      conditionalConditions: '',
+      unfitReasons: '',
+      medicalRecommendations: '',
+      doctorName: '',
+      healthExamCode: '',
+      decisionDate: today,
+    },
+  };
+}
+
 export default function Page() {
+  const [customPersonnel, setCustomPersonnel] = useState<Person[]>([]);
+  const [allPersonnel, setAllPersonnel] = useState<Person[]>(PERSONNEL_LIST);
   const [selectedPerson, setSelectedPerson] = useState<Person | null>(PERSONNEL_LIST[0]);
   const [formData, setFormData] = useState<FormDataState>(() => buildFormDataForPerson(PERSONNEL_LIST[0]));
   const [savedFormsMap, setSavedFormsMap] = useState<Record<string, FormDataState>>({});
@@ -207,16 +392,32 @@ export default function Page() {
   const [showPrintPreviewModal, setShowPrintPreviewModal] = useState<boolean>(false);
   const [showArchiveModal, setShowArchiveModal] = useState<boolean>(false);
   const [showSaveArchiveModal, setShowSaveArchiveModal] = useState<boolean>(false);
+  const [showClearModal, setShowClearModal] = useState<boolean>(false);
+  const [showSaveNewPersonnelModal, setShowSaveNewPersonnelModal] = useState<boolean>(false);
+  const [isNewPersonnelDraft, setIsNewPersonnelDraft] = useState<boolean>(false);
+  const [toastMessage, setToastMessage] = useState<string | null>(null);
   const [printModalData, setPrintModalData] = useState<PersonnelArchiveRecord | null>(null);
   const [showHelpModal, setShowHelpModal] = useState<boolean>(false);
   const [saveStatus, setSaveStatus] = useState<'saved' | 'saving' | 'idle'>('saved');
   const [isMounted, setIsMounted] = useState<boolean>(false);
+
+  const showToast = (msg: string) => {
+    setToastMessage(msg);
+    setTimeout(() => {
+      setToastMessage(prev => (prev === msg ? null : prev));
+    }, 4500);
+  };
 
   // Initial load from localStorage
   useEffect(() => {
     // eslint-disable-next-line react-hooks/set-state-in-effect
     setIsMounted(true);
     try {
+      const loadedCustom = getCustomPersonnel();
+      setCustomPersonnel(loadedCustom);
+      const combined = getAllPersonnel(loadedCustom);
+      setAllPersonnel(combined);
+
       const loadedMapStr = localStorage.getItem(STORAGE_KEY_SAVED_MAP);
       if (loadedMapStr) {
         const parsed = JSON.parse(loadedMapStr);
@@ -236,7 +437,7 @@ export default function Page() {
         const found = getArchiveRecords().find(r => r.id === activeRecordId);
         if (found) {
           setActiveArchiveRecordId(found.id);
-          setSelectedPerson(PERSONNEL_LIST.find(p => p.code === found.personCode) || null);
+          setSelectedPerson(combined.find(p => p.code === found.personCode) || null);
           setFormData(sanitizeHazards(found.data));
           return;
         }
@@ -268,6 +469,7 @@ export default function Page() {
 
   const handleSelectPerson = (person: Person) => {
     setSelectedPerson(person);
+    setIsNewPersonnelDraft(false);
     setActiveArchiveRecordId(null);
     try {
       localStorage.removeItem(STORAGE_KEY_ACTIVE_RECORD_ID);
@@ -341,12 +543,13 @@ export default function Page() {
 
   const handleSelectArchiveRecord = (record: PersonnelArchiveRecord) => {
     setActiveArchiveRecordId(record.id);
+    setIsNewPersonnelDraft(false);
     try {
       localStorage.setItem(STORAGE_KEY_ACTIVE_RECORD_ID, record.id);
     } catch (e) {
       console.error(e);
     }
-    const matchedPerson = PERSONNEL_LIST.find(p => p.code === record.personCode) || null;
+    const matchedPerson = allPersonnel.find(p => p.code === record.personCode) || null;
     setSelectedPerson(matchedPerson);
     setFormData(sanitizeHazards(record.data));
   };
@@ -397,6 +600,7 @@ export default function Page() {
         const updatedList = saveOrUpdateArchiveRecord(updatedRec, archiveRecords);
         setArchiveRecords(updatedList);
         setSaveStatus('saved');
+        showToast('پرونده در آرشیو با موفقیت بروزرسانی شد.');
         return;
       }
     }
@@ -417,6 +621,7 @@ export default function Page() {
       console.error(e);
     }
     setSaveStatus('saved');
+    showToast('پرونده با موفقیت در آرشیو سوابق ذخیره شد.');
   };
 
   const handleResetPersonToDefault = () => {
@@ -434,41 +639,108 @@ export default function Page() {
         }
         return copy;
       });
+      showToast(`فرم «${selectedPerson.fname} ${selectedPerson.lname}» به حالت پیش‌فرض بازنشانی گردید.`);
     }
   };
 
   const handleClear = () => {
-    if (window.confirm('آیا از پاک کردن تمامی اطلاعات فرم فعلی اطمینان دارید؟')) {
-      const today = getTodayShamsiDate();
-      setSelectedPerson(null);
-      setFormData({
-        ...INITIAL_FORM_STATE,
-        examDate: today,
-        signDate: today,
-        employeeId: '',
-        fullName: '',
-        fatherName: '',
-        nationalId: '',
-        birthYear: '',
-        childrenCount: '',
-        curJobTitle: '',
-        curJobDuty: '',
-        curJobStartDate: '',
-        curJobEndDate: '',
-        curHazards: {},
-        prvHazards: {},
-        previousJobHazards: '',
-        hazardNotes: '',
-        expertOpinion: '',
-        fileNumber: '',
-        audiometry: INITIAL_AUDIOMETRY_STATE,
-        medicalHistory: INITIAL_MEDICAL_HISTORY_STATE,
-        physicalExam: INITIAL_PHYSICAL_EXAM_STATE,
-        paraclinical: INITIAL_PARACLINICAL_STATE,
-        finalOpinion: INITIAL_FINAL_OPINION_STATE,
-      });
-    }
+    setShowClearModal(true);
   };
+
+  const handleConfirmClear = () => {
+    setIsNewPersonnelDraft(false);
+    setSelectedPerson(null);
+    setActiveArchiveRecordId(null);
+    try {
+      localStorage.removeItem(STORAGE_KEY_ACTIVE_RECORD_ID);
+    } catch (e) {
+      console.error(e);
+    }
+    const blank = createBlankFormData();
+    setFormData(blank);
+    showToast('تمامی فیلدهای فرم در هر ۶ صفحه پاک شدند و فرم به حالت خام بازنشانی شد.');
+  };
+
+  const handleNewBlankForm = () => {
+    setIsNewPersonnelDraft(true);
+    setSelectedPerson(null);
+    setActiveArchiveRecordId(null);
+    try {
+      localStorage.removeItem(STORAGE_KEY_ACTIVE_RECORD_ID);
+    } catch (e) {
+      console.error(e);
+    }
+    const blank = createBlankFormData();
+    setFormData(blank);
+    setViewMode('page1');
+    showToast('فرم خام پرسنل جدید آماده است. اطلاعات را وارد کرده و بر روی «ثبت در لیست پرسنل» کلیک نمایید.');
+  };
+
+  const handleSaveNewPerson = (person: Person) => {
+    const updatedCustom = saveCustomPerson(person);
+    setCustomPersonnel(updatedCustom);
+    const combined = getAllPersonnel(updatedCustom);
+    setAllPersonnel(combined);
+    setSelectedPerson(person);
+    setIsNewPersonnelDraft(false);
+
+    const updatedForm = sanitizeHazards({
+      ...formData,
+      employeeId: person.code,
+      fileNumber: person.code,
+      fullName: `${person.fname} ${person.lname}`,
+      fatherName: person.fatherName || formData.fatherName,
+      nationalId: person.natid || formData.nationalId,
+      birthYear: person.bdate ? person.bdate.substring(0, 4) : formData.birthYear,
+      childrenCount: person.children || formData.childrenCount,
+      gender: person.gender === 'مؤنث' ? 'female' : 'male',
+      marital: person.marital === 'مجرد' ? 'single' : 'married',
+      curJobTitle: person.jobtitle || formData.curJobTitle,
+      curJobDuty: `شاغل در بخش ${person.dept}`,
+      curJobStartDate: person.startDate || formData.curJobStartDate,
+      workplaceAddress: person.address || formData.workplaceAddress,
+    });
+    setFormData(updatedForm);
+
+    setSavedFormsMap(prev => {
+      const copy = { ...prev, [person.code]: updatedForm };
+      try {
+        localStorage.setItem(STORAGE_KEY_SAVED_MAP, JSON.stringify(copy));
+      } catch (e) {
+        console.error(e);
+      }
+      return copy;
+    });
+
+    showToast(`پرسنل «${person.fname} ${person.lname}» با کد «${person.code}» در فهرست پرسنل ثبت شد.`);
+  };
+
+  const handleDeleteCustomPerson = (code: string) => {
+    const updatedCustom = deleteCustomPerson(code);
+    setCustomPersonnel(updatedCustom);
+    const combined = getAllPersonnel(updatedCustom);
+    setAllPersonnel(combined);
+
+    if (selectedPerson?.code === code) {
+      const fallback = combined[0] || null;
+      if (fallback) {
+        handleSelectPerson(fallback);
+      } else {
+        handleNewBlankForm();
+      }
+    }
+    showToast('پرسنل انتخابی از فهرست پرسنل حذف شد.');
+  };
+
+  const departmentOptions = React.useMemo(() => {
+    const set = new Set<string>();
+    allPersonnel.forEach(p => {
+      if (p.dept && p.dept.trim()) {
+        set.add(p.dept.trim());
+      }
+    });
+    return Array.from(set).sort();
+  }, [allPersonnel]);
 
   const handlePrint = () => {
     window.print();
@@ -499,6 +771,9 @@ export default function Page() {
           setShowPrintPreviewModal(true);
         }}
         onClear={handleClear}
+        onNewBlankForm={handleNewBlankForm}
+        onOpenSaveNewPersonnel={() => setShowSaveNewPersonnelModal(true)}
+        isNewPersonnelDraft={isNewPersonnelDraft}
         onResetPersonToDefault={handleResetPersonToDefault}
         hasCustomEdits={hasCustomEdits}
         saveStatus={saveStatus}
@@ -529,15 +804,18 @@ export default function Page() {
             <Users className="w-4 h-4 text-blue-400 group-hover:text-white" />
             <span className="text-[8pt] font-bold">فهرست پرسنل</span>
             <span className="text-[7.2pt] font-mono bg-slate-800 group-hover:bg-blue-700 px-1.5 py-0.5 rounded text-slate-300 group-hover:text-white">
-              {PERSONNEL_LIST.length}
+              {allPersonnel.length}
             </span>
           </button>
         )}
 
         {/* Personnel Directory Sidebar */}
         <Sidebar
+          personnelList={allPersonnel}
           selectedPersonCode={selectedPerson?.code || null}
           onSelectPerson={handleSelectPerson}
+          onNewPersonnel={handleNewBlankForm}
+          onDeleteCustomPerson={handleDeleteCustomPerson}
           isOpen={isSidebarOpen}
           onToggle={() => setIsSidebarOpen(prev => !prev)}
           recordsCountMap={getPersonnelRecordsCountMap(archiveRecords)}
@@ -553,6 +831,63 @@ export default function Page() {
             isSidebarOpen ? 'lg:mr-[320px]' : 'mr-0'
           }`}
         >
+          {/* Toast Notification */}
+          {toastMessage && (
+            <div className="w-full max-w-[210mm] mb-3 no-print bg-emerald-800 text-white text-[8.5pt] px-4 py-2.5 rounded-xl shadow-lg border border-emerald-600 flex items-center justify-between gap-2 animate-in fade-in slide-in-from-top-2 duration-300">
+              <div className="flex items-center gap-2">
+                <CheckCircle2 className="w-4 h-4 text-emerald-300 flex-shrink-0" />
+                <span>{toastMessage}</span>
+              </div>
+              <button
+                onClick={() => setToastMessage(null)}
+                className="p-1 hover:bg-emerald-700 rounded text-emerald-200 hover:text-white cursor-pointer"
+              >
+                <X className="w-3.5 h-3.5" />
+              </button>
+            </div>
+          )}
+
+          {/* New Personnel Draft Banner */}
+          {isNewPersonnelDraft && (
+            <div className="w-full max-w-[210mm] mb-3 no-print bg-gradient-to-r from-emerald-700 via-teal-700 to-emerald-800 text-white rounded-xl p-3 shadow-md flex items-center justify-between gap-3 flex-wrap border border-emerald-500/40">
+              <div className="flex items-center gap-2.5">
+                <div className="p-2 bg-white/10 rounded-lg">
+                  <UserPlus className="w-5 h-5 text-emerald-200" />
+                </div>
+                <div>
+                  <p className="font-bold text-[8.8pt] flex items-center gap-1.5">
+                    <span>در حال ایجاد فرم خام برای پرسنل جدید</span>
+                    <span className="text-[7.2pt] bg-emerald-950/80 px-2 py-0.5 rounded-full border border-emerald-400/40">پیش‌نویس خام</span>
+                  </p>
+                  <p className="text-[7.6pt] text-emerald-100">
+                    مشخصات هویتی و شغلی شاغل را در فرم وارد نمایید؛ سپس با کلیک روی «ثبت در لیست پرسنل» این پرونده به صورت دائم به لیست افزوده خواهد شد.
+                  </p>
+                </div>
+              </div>
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => setShowSaveNewPersonnelModal(true)}
+                  className="px-3.5 py-1.5 bg-white hover:bg-emerald-50 text-emerald-900 font-black rounded-lg text-[8pt] shadow-sm transition-all cursor-pointer flex items-center gap-1.5"
+                >
+                  <CheckCircle2 className="w-4 h-4 text-emerald-700" />
+                  <span>ثبت در لیست پرسنل</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setIsNewPersonnelDraft(false);
+                    if (allPersonnel.length > 0) {
+                      handleSelectPerson(allPersonnel[0]);
+                    }
+                  }}
+                  className="px-2.5 py-1.5 bg-white/10 hover:bg-white/20 text-white rounded-lg text-[7.5pt] transition-colors cursor-pointer"
+                >
+                  انصراف
+                </button>
+              </div>
+            </div>
+          )}
           {/* Notice Banner */}
           <div className="w-full max-w-[210mm] mb-3 no-print flex items-center justify-between bg-blue-50 border border-blue-200 rounded-lg px-3.5 py-2 text-[8.3pt] text-blue-900 shadow-sm flex-wrap gap-2">
             <div className="flex items-center gap-2">
@@ -735,6 +1070,24 @@ export default function Page() {
         }}
         data={printModalData ? printModalData.data : formData}
         onPrint={handlePrint}
+      />
+
+      {/* Confirm Clear Modal (Replaces buggy window.confirm) */}
+      <ConfirmClearModal
+        isOpen={showClearModal}
+        onClose={() => setShowClearModal(false)}
+        onConfirmClear={handleConfirmClear}
+        onConfirmBlankNewPersonnel={handleNewBlankForm}
+      />
+
+      {/* Save New Personnel to Directory Modal */}
+      <SaveNewPersonnelModal
+        isOpen={showSaveNewPersonnelModal}
+        onClose={() => setShowSaveNewPersonnelModal(false)}
+        formData={formData}
+        suggestedCode={generateNextPersonnelCode(allPersonnel)}
+        departmentOptions={departmentOptions}
+        onSavePerson={handleSaveNewPerson}
       />
     </div>
   );

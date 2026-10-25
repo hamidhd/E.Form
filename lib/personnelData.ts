@@ -14,6 +14,7 @@ export interface Person {
   military?: string;
   militaryExemptionReason?: string;
   address?: string;
+  isCustom?: boolean;
 }
 
 export const PERSONNEL_LIST: Person[] = [

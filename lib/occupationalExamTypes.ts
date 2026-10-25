@@ -686,8 +686,8 @@ export const INITIAL_FINAL_OPINION_STATE: FinalMedicalOpinionState = {
   conditionalConditions: '',
   unfitReasons: '',
   medicalRecommendations: '۱. استفاده مستمر از وسایل حفاظت فردی مناسب (گوشی حفاظتی و دستکش کار ایمنی).\n۲. رعایت اصول استاندارد ارگونومی در حمل دستی بار و پیشگیری از خستگی اسکلتی-عضلانی.\n۳. شرکت در معاینات دوره‌ای سالیانه سلامت شغلی.',
-  doctorName: 'دکتر علیرضا فتاحی (متخصص طب کار و بیماری‌های شغلی)',
-  healthExamCode: '۸۲۴۱۵/س',
-  decisionDate: '1403/07/25',
+  doctorName: '',
+  healthExamCode: '',
+  decisionDate: '',
 };
 

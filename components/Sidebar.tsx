@@ -14,11 +14,17 @@ import {
   Archive,
   ChevronRight,
   RotateCcw,
+  UserPlus,
+  Trash2,
+  Sparkles,
 } from 'lucide-react';
 
 interface SidebarProps {
+  personnelList?: Person[];
   selectedPersonCode: string | null;
   onSelectPerson: (person: Person) => void;
+  onNewPersonnel?: () => void;
+  onDeleteCustomPerson?: (code: string) => void;
   isOpen: boolean;
   onToggle: () => void;
   recordsCountMap?: Record<string, number>;
@@ -26,13 +32,17 @@ interface SidebarProps {
 }
 
 export const Sidebar: React.FC<SidebarProps> = ({
+  personnelList,
   selectedPersonCode,
   onSelectPerson,
+  onNewPersonnel,
+  onDeleteCustomPerson,
   isOpen,
   onToggle,
   recordsCountMap = {},
   onOpenPersonArchive,
 }) => {
+  const actualPersonnelList = personnelList || PERSONNEL_LIST;
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedDept, setSelectedDept] = useState<string>('all');
 
@@ -50,18 +60,18 @@ export const Sidebar: React.FC<SidebarProps> = ({
   // Extract all unique departments
   const departments = useMemo(() => {
     const set = new Set<string>();
-    PERSONNEL_LIST.forEach(p => {
+    actualPersonnelList.forEach(p => {
       if (p.dept && p.dept.trim()) {
         set.add(p.dept.trim());
       }
     });
     return Array.from(set).sort();
-  }, []);
+  }, [actualPersonnelList]);
 
   // Filtered personnel list
   const filteredList = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
-    return PERSONNEL_LIST.filter(p => {
+    return actualPersonnelList.filter(p => {
       const matchSearch =
         !q ||
         p.fname.toLowerCase().includes(q) ||
@@ -77,7 +87,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
 
       return matchSearch && matchDept;
     });
-  }, [searchQuery, selectedDept]);
+  }, [searchQuery, selectedDept, actualPersonnelList]);
 
   const hasActiveFilters = searchQuery.trim() !== '' || selectedDept !== 'all';
 
@@ -122,6 +132,21 @@ export const Sidebar: React.FC<SidebarProps> = ({
           </button>
         </div>
 
+        {/* New Personnel Quick Action */}
+        {onNewPersonnel && (
+          <div className="p-2.5 bg-slate-950 border-b border-slate-800">
+            <button
+              type="button"
+              onClick={onNewPersonnel}
+              className="w-full flex items-center justify-center gap-2 px-3 py-2 bg-gradient-to-r from-blue-600 to-indigo-600 hover:from-blue-500 hover:to-indigo-500 text-white font-bold rounded-lg text-[8.2pt] shadow-sm transition-all cursor-pointer border border-blue-400/30"
+              title="ایجاد فرم خام برای پرسنل جدید و ثبت در لیست"
+            >
+              <UserPlus className="w-4 h-4 text-emerald-300" />
+              <span>+ افزودن پرسنل جدید (فرم خام)</span>
+            </button>
+          </div>
+        )}
+
         {/* Search & Filter Box */}
         <div className="p-3 bg-slate-900 border-b border-slate-800 space-y-2 flex-shrink-0">
           <div className="relative">
@@ -152,7 +177,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
               onChange={e => setSelectedDept(e.target.value)}
               className="w-full bg-slate-800 text-white rounded px-2 py-1 border border-slate-700 focus:outline-none text-[8pt] cursor-pointer"
             >
-              <option value="all">تمام واحدها ({PERSONNEL_LIST.length} نفر)</option>
+              <option value="all">تمام واحدها ({actualPersonnelList.length} نفر)</option>
               {departments.map(dept => (
                 <option key={dept} value={dept}>
                   {dept}
@@ -169,7 +194,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
               <strong className="text-blue-300 font-mono text-[8pt]">
                 {filteredList.length}
               </strong>
-              <span>از {PERSONNEL_LIST.length} نفر</span>
+              <span>از {actualPersonnelList.length} نفر</span>
             </span>
 
             {hasActiveFilters && (
@@ -226,13 +251,35 @@ export const Sidebar: React.FC<SidebarProps> = ({
                   <div className="flex items-center justify-between gap-1">
                     <span className="font-bold text-[9pt] flex items-center gap-1.5 flex-1 min-w-0">
                       <span className="truncate">{person.fname} {person.lname}</span>
+                      {person.isCustom && (
+                        <span className="text-[6.8pt] font-semibold px-1 py-0.2 rounded bg-emerald-950 text-emerald-300 border border-emerald-500/40 flex-shrink-0" title="پرسنل جدید ثبت‌شده توسط کاربر">
+                          جدید
+                        </span>
+                      )}
                       {isSelected && (
                         <UserCheck className="w-3.5 h-3.5 text-emerald-300 flex-shrink-0" />
                       )}
                     </span>
-                    <span className="text-[7.5pt] font-mono px-1.5 py-0.5 rounded bg-slate-950/80 text-blue-300 border border-slate-700 flex-shrink-0">
-                      {person.code}
-                    </span>
+                    <div className="flex items-center gap-1 flex-shrink-0">
+                      <span className="text-[7.5pt] font-mono px-1.5 py-0.5 rounded bg-slate-950/80 text-blue-300 border border-slate-700">
+                        {person.code}
+                      </span>
+                      {person.isCustom && onDeleteCustomPerson && (
+                        <button
+                          type="button"
+                          onClick={e => {
+                            e.stopPropagation();
+                            if (window.confirm(`آیا از حذف پرسنل «${person.fname} ${person.lname}» از لیست اطمینان دارید؟`)) {
+                              onDeleteCustomPerson(person.code);
+                            }
+                          }}
+                          className="p-1 text-slate-400 hover:text-red-400 hover:bg-red-950/40 rounded transition-colors"
+                          title="حذف از لیست پرسنل"
+                        >
+                          <Trash2 className="w-3 h-3" />
+                        </button>
+                      )}
+                    </div>
                   </div>
 
                   {/* Row 2: Job title and Department */}
@@ -312,7 +359,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
             <span>بستن منو</span>
           </button>
           <span className="font-mono text-slate-500">
-            دانیال استیل • {PERSONNEL_LIST.length} پرسنل
+            دانیال استیل • {actualPersonnelList.length} پرسنل
           </span>
         </div>
       </aside>

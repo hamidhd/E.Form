@@ -529,7 +529,7 @@ export const FinalOpinionFormA4: React.FC<FinalOpinionFormA4Props> = ({
                   </span>
                   <input
                     type="text"
-                    value={data.doctorName}
+                    value={data.doctorName || ''}
                     onChange={e => updateField('doctorName', e.target.value)}
                     placeholder="نام و نام خانوادگی پزشک متخصص..."
                     className="flex-1 bg-transparent border-b border-dotted border-black/80 px-1 text-[8.2pt] outline-none font-bold"

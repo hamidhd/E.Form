@@ -22,6 +22,8 @@ import {
   Stethoscope,
   Activity,
   FileCheck2,
+  UserPlus,
+  FilePlus,
 } from 'lucide-react';
 import { Person } from '@/lib/personnelData';
 import packageInfo from '@/package.json';
@@ -33,6 +35,9 @@ interface ToolbarProps {
   onPrint: () => void;
   onShowPrintPreview: () => void;
   onClear: () => void;
+  onNewBlankForm: () => void;
+  onOpenSaveNewPersonnel?: () => void;
+  isNewPersonnelDraft?: boolean;
   onResetPersonToDefault?: () => void;
   hasCustomEdits?: boolean;
   saveStatus?: 'saved' | 'saving' | 'idle';
@@ -55,6 +60,9 @@ export const Toolbar: React.FC<ToolbarProps> = ({
   onPrint,
   onShowPrintPreview,
   onClear,
+  onNewBlankForm,
+  onOpenSaveNewPersonnel,
+  isNewPersonnelDraft = false,
   onResetPersonToDefault,
   hasCustomEdits = false,
   saveStatus = 'saved',
@@ -255,15 +263,43 @@ export const Toolbar: React.FC<ToolbarProps> = ({
             )}
           </div>
 
+          {/* New Blank Form / New Personnel Button */}
+          <button
+            type="button"
+            onClick={onNewBlankForm}
+            className="inline-flex items-center gap-1 px-2.5 py-1.5 bg-blue-50 hover:bg-blue-100 border border-blue-300 text-blue-800 font-bold rounded-lg text-[8pt] shadow-2xs transition-colors cursor-pointer"
+            title="ایجاد فرم خام برای ثبت پرسنل جدید"
+          >
+            <FilePlus className="w-3.5 h-3.5 text-blue-600" />
+            <span className="whitespace-nowrap">فرم خام (پرسنل جدید)</span>
+          </button>
+
+          {/* Save to Personnel List Button */}
+          {onOpenSaveNewPersonnel && (
+            <button
+              type="button"
+              onClick={onOpenSaveNewPersonnel}
+              className={`inline-flex items-center gap-1 px-2.5 py-1.5 font-bold rounded-lg text-[8pt] shadow-2xs transition-colors cursor-pointer ${
+                isNewPersonnelDraft
+                  ? 'bg-emerald-600 hover:bg-emerald-700 text-white animate-pulse'
+                  : 'bg-emerald-50 hover:bg-emerald-100 border border-emerald-300 text-emerald-800'
+              }`}
+              title="ثبت این شاغل در فهرست پرسنل شرکت دانیال استیل"
+            >
+              <UserPlus className="w-3.5 h-3.5 text-emerald-600" />
+              <span className="whitespace-nowrap">ثبت در لیست پرسنل</span>
+            </button>
+          )}
+
           {/* Archive Save Button */}
           {onOpenSaveToArchive && (
             <button
               type="button"
               onClick={onOpenSaveToArchive}
-              className="inline-flex items-center gap-1 px-2.5 py-1.5 bg-emerald-600 hover:bg-emerald-700 text-white font-bold rounded-lg text-[8pt] shadow-xs transition-colors cursor-pointer"
+              className="inline-flex items-center gap-1 px-2.5 py-1.5 bg-indigo-50 hover:bg-indigo-100 border border-indigo-300 text-indigo-800 font-bold rounded-lg text-[8pt] shadow-xs transition-colors cursor-pointer"
               title="ذخیره این پرونده در آرشیو سوابق"
             >
-              <Save className="w-3.5 h-3.5" />
+              <Save className="w-3.5 h-3.5 text-indigo-600" />
               <span>ذخیره در آرشیو</span>
             </button>
           )}
@@ -296,11 +332,11 @@ export const Toolbar: React.FC<ToolbarProps> = ({
           <button
             type="button"
             onClick={onClear}
-            className="inline-flex items-center gap-1 px-2.5 py-1.5 bg-white hover:bg-red-50 border border-slate-300 hover:border-red-300 text-slate-700 hover:text-red-700 font-medium rounded-lg text-[8pt] transition-colors cursor-pointer"
+            className="inline-flex items-center gap-1 px-2.5 py-1.5 bg-white hover:bg-red-50 border border-slate-300 hover:border-red-300 text-slate-700 hover:text-red-700 font-bold rounded-lg text-[8pt] transition-colors cursor-pointer"
             title="پاک کردن فرم"
           >
-            <Trash2 className="w-3.5 h-3.5" />
-            <span className="hidden sm:inline">پاک کردن</span>
+            <Trash2 className="w-3.5 h-3.5 text-red-500" />
+            <span className="hidden sm:inline">پاک کردن فرم</span>
           </button>
 
           {/* Help Button */}
