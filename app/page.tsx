@@ -1,0 +1,741 @@
+'use client';
+
+import React, { useState, useEffect } from 'react';
+import { FormA4, FormDataState } from '@/components/FormA4';
+import { AudiometryFormA4, INITIAL_AUDIOMETRY_STATE, AudiometryDataState } from '@/components/AudiometryFormA4';
+import { MedicalHistoryFormA4 } from '@/components/MedicalHistoryFormA4';
+import { PhysicalExamFormA4 } from '@/components/PhysicalExamFormA4';
+import { ParaclinicalFormA4 } from '@/components/ParaclinicalFormA4';
+import { FinalOpinionFormA4 } from '@/components/FinalOpinionFormA4';
+import {
+  INITIAL_MEDICAL_HISTORY_STATE,
+  INITIAL_PHYSICAL_EXAM_STATE,
+  INITIAL_PARACLINICAL_STATE,
+  INITIAL_FINAL_OPINION_STATE,
+  MedicalHistoryState,
+  PhysicalExamState,
+  ParaclinicalAndFitnessState,
+  FinalMedicalOpinionState,
+} from '@/lib/occupationalExamTypes';
+import { Sidebar } from '@/components/Sidebar';
+import { Toolbar, PageViewMode } from '@/components/Toolbar';
+import { Person, PERSONNEL_LIST } from '@/lib/personnelData';
+import { DEPARTMENT_HAZARD_MAP, HAZARD_LABELS } from '@/lib/hazardsData';
+import { getTodayShamsiDate } from '@/lib/dateUtils';
+import { PrintPreviewModal } from '@/components/PrintPreviewModal';
+import {
+  CheckCircle2,
+  AlertCircle,
+  Info,
+  X,
+  Monitor,
+  Download,
+  GitBranch,
+  Database,
+  FileText,
+  Ear,
+  Layers,
+  Archive,
+  Plus,
+  Users,
+} from 'lucide-react';
+import { PersonnelArchiveModal } from '@/components/PersonnelArchiveModal';
+import { SaveToArchiveModal } from '@/components/SaveToArchiveModal';
+import {
+  PersonnelArchiveRecord,
+  getArchiveRecords,
+  saveOrUpdateArchiveRecord,
+  createArchiveRecordFromFormData,
+  getPersonnelRecordsCountMap,
+  generateDefaultSeedArchive,
+  extractRecordSummary,
+  STORAGE_KEY_ARCHIVE,
+  STORAGE_KEY_ACTIVE_RECORD_ID,
+} from '@/lib/archiveStore';
+
+const STORAGE_KEY_ACTIVE = 'danial_steel_active_form_state_v1';
+const STORAGE_KEY_SAVED_MAP = 'danial_steel_personnel_forms_map_v1';
+
+// تابع تضمین حذف مخاطره حمل بار سنگین طبق دستور:
+// به علت وجود جرثقیل سقفی در تمامی سالن‌ها، حمل بار سنگین مخاطره شغلی هیچ‌یک از عناوین شغلی این شرکت نیست
+function sanitizeHazards(data: FormDataState): FormDataState {
+  if (!data || typeof data !== 'object') {
+    return { ...INITIAL_FORM_STATE };
+  }
+  const sanitized: FormDataState = {
+    ...INITIAL_FORM_STATE,
+    ...data,
+  };
+
+  // اطمینان کامل از مقداردهی شدن curHazards و prvHazards
+  sanitized.curHazards = { ...(data.curHazards || {}) };
+  sanitized.prvHazards = { ...(data.prvHazards || {}) };
+
+  // حذف مخاطره حمل بار سنگین طبق رویه کارخانه
+  if (sanitized.curHazards['heavy_load']) {
+    delete sanitized.curHazards['heavy_load'];
+  }
+  if (sanitized.prvHazards['heavy_load']) {
+    delete sanitized.prvHazards['heavy_load'];
+  }
+
+  sanitized.audiometry = sanitized.audiometry
+    ? { ...INITIAL_AUDIOMETRY_STATE, ...sanitized.audiometry }
+    : INITIAL_AUDIOMETRY_STATE;
+
+  sanitized.medicalHistory = sanitized.medicalHistory
+    ? { ...INITIAL_MEDICAL_HISTORY_STATE, ...sanitized.medicalHistory }
+    : INITIAL_MEDICAL_HISTORY_STATE;
+
+  sanitized.physicalExam = sanitized.physicalExam
+    ? { ...INITIAL_PHYSICAL_EXAM_STATE, ...sanitized.physicalExam }
+    : INITIAL_PHYSICAL_EXAM_STATE;
+
+  sanitized.paraclinical = sanitized.paraclinical
+    ? { ...INITIAL_PARACLINICAL_STATE, ...sanitized.paraclinical }
+    : INITIAL_PARACLINICAL_STATE;
+
+  sanitized.finalOpinion = sanitized.finalOpinion
+    ? { ...INITIAL_FINAL_OPINION_STATE, ...sanitized.finalOpinion }
+    : INITIAL_FINAL_OPINION_STATE;
+
+  return sanitized;
+}
+
+const INITIAL_FORM_STATE: FormDataState = {
+  examType: 'periodic',
+  periodicTurn: '',
+  examDate: getTodayShamsiDate(),
+  fileNumber: '',
+  employeeId: '',
+  fullName: '',
+  fatherName: '',
+  gender: 'male',
+  marital: 'married',
+  childrenCount: '',
+  birthYear: '',
+  nationalId: '',
+  militaryStatus: 'served',
+  militaryBranch: '',
+  exemptionReason: '',
+  workplaceAddress: 'شهرک صنعتی شرق بلوار جمهوری نبش میدان نبوت  شرکت دانیال استیل',
+  curJobTitle: '',
+  curJobDuty: '',
+  curJobStartDate: '',
+  curJobEndDate: 'تاکنون',
+  curJobChangeReason: '',
+  prvJobTitle: '',
+  prvJobDuty: '',
+  prvJobStartDate: '',
+  prvJobEndDate: '',
+  prvJobChangeReason: '',
+  curHazards: {},
+  prvHazards: {},
+  previousJobHazards: '',
+  hazardNotes: '',
+  expertOpinion: '',
+  expertName: 'حمید رفیعیان',
+  signDate: getTodayShamsiDate(),
+  audiometry: INITIAL_AUDIOMETRY_STATE,
+  medicalHistory: INITIAL_MEDICAL_HISTORY_STATE,
+  physicalExam: INITIAL_PHYSICAL_EXAM_STATE,
+  paraclinical: INITIAL_PARACLINICAL_STATE,
+  finalOpinion: INITIAL_FINAL_OPINION_STATE,
+};
+
+function buildFormDataForPerson(person: Person | null): FormDataState {
+  const today = getTodayShamsiDate();
+  if (!person) return { ...INITIAL_FORM_STATE, examDate: today, signDate: today };
+
+  const deptInfo = DEPARTMENT_HAZARD_MAP[person.dept] || null;
+  const curHazardsObj: Record<string, boolean> = {};
+  if (deptInfo && deptInfo.h) {
+    deptInfo.h.forEach(hazardKey => {
+      // به علت وجود جرثقیل سقفی در تمامی سالن‌ها، حمل بار سنگین برای هیچ پرسنلی تیک نمی‌خورد
+      if (hazardKey !== 'heavy_load') {
+        curHazardsObj[hazardKey] = true;
+      }
+    });
+  }
+  // صراحتاً اطمینان حاصل شود که heavy_load تیک نخورده است
+  curHazardsObj['heavy_load'] = false;
+
+  let notesText = '';
+  if (deptInfo && deptInfo.h && deptInfo.h.length > 0) {
+    // حذف حمل بار سنگین از لیست مخاطرات
+    const filteredHazards = deptInfo.h.filter(k => k !== 'heavy_load');
+    const hazardNames = filteredHazards.map(k => HAZARD_LABELS[k] || k).join('، ');
+    notesText = `عوامل زیان‌آور شناسایی‌شده در واحد «${person.dept}»: ${hazardNames}. نتایج پایش‌های آلاینده‌سنجی نشان‌دهنده لزوم کاربرد منظم وسایل حفاظت فردی و کنترل‌های فنی است.`;
+  }
+
+  let opinionText = '';
+  if (deptInfo) {
+    opinionText = `${deptInfo.exp}\n\nتوصیه‌های کنترلی و بهداشتی:\n${deptInfo.rec}`;
+  }
+
+  return {
+    ...INITIAL_FORM_STATE,
+    examDate: today,
+    signDate: today,
+    employeeId: person.code,
+    fullName: `${person.fname} ${person.lname}`,
+    fatherName: person.fatherName || '',
+    nationalId: person.natid,
+    birthYear: person.bdate ? person.bdate.substring(0, 4) : '',
+    childrenCount: person.children || '0',
+    curJobTitle: person.jobtitle,
+    curJobDuty: `شاغل در بخش ${person.dept}`,
+    curJobStartDate: person.startDate || '1400/01/01',
+    curJobEndDate: 'تاکنون',
+    curHazards: curHazardsObj,
+    hazardNotes: notesText,
+    expertOpinion: opinionText,
+    fileNumber: person.code,
+  };
+}
+
+export default function Page() {
+  const [selectedPerson, setSelectedPerson] = useState<Person | null>(PERSONNEL_LIST[0]);
+  const [formData, setFormData] = useState<FormDataState>(() => buildFormDataForPerson(PERSONNEL_LIST[0]));
+  const [savedFormsMap, setSavedFormsMap] = useState<Record<string, FormDataState>>({});
+  const [archiveRecords, setArchiveRecords] = useState<PersonnelArchiveRecord[]>([]);
+  const [activeArchiveRecordId, setActiveArchiveRecordId] = useState<string | null>(null);
+
+  const [zoomLevel, setZoomLevel] = useState<number>(1.0);
+  const [viewMode, setViewMode] = useState<PageViewMode>('page1');
+  const [isSidebarOpen, setIsSidebarOpen] = useState<boolean>(true);
+  const [showPrintPreviewModal, setShowPrintPreviewModal] = useState<boolean>(false);
+  const [showArchiveModal, setShowArchiveModal] = useState<boolean>(false);
+  const [showSaveArchiveModal, setShowSaveArchiveModal] = useState<boolean>(false);
+  const [printModalData, setPrintModalData] = useState<PersonnelArchiveRecord | null>(null);
+  const [showHelpModal, setShowHelpModal] = useState<boolean>(false);
+  const [saveStatus, setSaveStatus] = useState<'saved' | 'saving' | 'idle'>('saved');
+  const [isMounted, setIsMounted] = useState<boolean>(false);
+
+  // Initial load from localStorage
+  useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    setIsMounted(true);
+    try {
+      const loadedMapStr = localStorage.getItem(STORAGE_KEY_SAVED_MAP);
+      if (loadedMapStr) {
+        const parsed = JSON.parse(loadedMapStr);
+        setSavedFormsMap(parsed);
+      }
+
+      const records = getArchiveRecords();
+      if (records.length === 0) {
+        const seeded = generateDefaultSeedArchive();
+        setArchiveRecords(seeded);
+      } else {
+        setArchiveRecords(records);
+      }
+
+      const activeRecordId = localStorage.getItem(STORAGE_KEY_ACTIVE_RECORD_ID);
+      if (activeRecordId) {
+        const found = getArchiveRecords().find(r => r.id === activeRecordId);
+        if (found) {
+          setActiveArchiveRecordId(found.id);
+          setSelectedPerson(PERSONNEL_LIST.find(p => p.code === found.personCode) || null);
+          setFormData(sanitizeHazards(found.data));
+          return;
+        }
+      }
+
+      const activeStr = localStorage.getItem(STORAGE_KEY_ACTIVE);
+      if (activeStr) {
+        const parsedState = JSON.parse(activeStr);
+        setFormData(sanitizeHazards(parsedState));
+      }
+    } catch (e) {
+      console.error('Error loading state from localStorage:', e);
+    }
+  }, []);
+
+  // Save active form to localStorage
+  useEffect(() => {
+    if (!isMounted) return;
+    try {
+      localStorage.setItem(STORAGE_KEY_ACTIVE, JSON.stringify(formData));
+      // eslint-disable-next-line react-hooks/set-state-in-effect
+      setSaveStatus('saving');
+      const timer = setTimeout(() => setSaveStatus('saved'), 400);
+      return () => clearTimeout(timer);
+    } catch (e) {
+      console.error('Error saving active state:', e);
+    }
+  }, [formData, isMounted]);
+
+  const handleSelectPerson = (person: Person) => {
+    setSelectedPerson(person);
+    setActiveArchiveRecordId(null);
+    try {
+      localStorage.removeItem(STORAGE_KEY_ACTIVE_RECORD_ID);
+    } catch (e) {
+      console.error(e);
+    }
+
+    if (savedFormsMap[person.code]) {
+      setFormData(sanitizeHazards(savedFormsMap[person.code]));
+    } else {
+      const newForm = buildFormDataForPerson(person);
+      setFormData(newForm);
+    }
+  };
+
+  const handleFormChange = (updater: (prev: FormDataState) => FormDataState) => {
+    setFormData(prev => {
+      const next = updater(prev);
+      const sanitized = sanitizeHazards(next);
+      if (selectedPerson) {
+        setSavedFormsMap(mapPrev => {
+          const updatedMap = { ...mapPrev, [selectedPerson.code]: sanitized };
+          try {
+            localStorage.setItem(STORAGE_KEY_SAVED_MAP, JSON.stringify(updatedMap));
+          } catch (e) {
+            console.error(e);
+          }
+          return updatedMap;
+        });
+      }
+      return sanitized;
+    });
+  };
+
+  const handleAudiometryChange = (updater: (prev: AudiometryDataState) => AudiometryDataState) => {
+    handleFormChange(prev => ({
+      ...prev,
+      audiometry: updater(prev.audiometry || INITIAL_AUDIOMETRY_STATE),
+    }));
+  };
+
+  const handleMedicalHistoryChange = (updater: (prev: MedicalHistoryState) => MedicalHistoryState) => {
+    handleFormChange(prev => ({
+      ...prev,
+      medicalHistory: updater(prev.medicalHistory || INITIAL_MEDICAL_HISTORY_STATE),
+    }));
+  };
+
+  const handlePhysicalExamChange = (updater: (prev: PhysicalExamState) => PhysicalExamState) => {
+    handleFormChange(prev => ({
+      ...prev,
+      physicalExam: updater(prev.physicalExam || INITIAL_PHYSICAL_EXAM_STATE),
+    }));
+  };
+
+  const handleParaclinicalChange = (updater: (prev: ParaclinicalAndFitnessState) => ParaclinicalAndFitnessState) => {
+    handleFormChange(prev => ({
+      ...prev,
+      paraclinical: updater(prev.paraclinical || INITIAL_PARACLINICAL_STATE),
+    }));
+  };
+
+  const handleFinalOpinionChange = (updater: (prev: FinalMedicalOpinionState) => FinalMedicalOpinionState) => {
+    handleFormChange(prev => ({
+      ...prev,
+      finalOpinion: updater(prev.finalOpinion || INITIAL_FINAL_OPINION_STATE),
+    }));
+  };
+
+  const activeArchiveRecord = archiveRecords.find(r => r.id === activeArchiveRecordId) || null;
+
+  const handleSelectArchiveRecord = (record: PersonnelArchiveRecord) => {
+    setActiveArchiveRecordId(record.id);
+    try {
+      localStorage.setItem(STORAGE_KEY_ACTIVE_RECORD_ID, record.id);
+    } catch (e) {
+      console.error(e);
+    }
+    const matchedPerson = PERSONNEL_LIST.find(p => p.code === record.personCode) || null;
+    setSelectedPerson(matchedPerson);
+    setFormData(sanitizeHazards(record.data));
+  };
+
+  const handleDeleteArchiveRecord = (recordId: string) => {
+    const updated = archiveRecords.filter(r => r.id !== recordId);
+    setArchiveRecords(updated);
+    try {
+      localStorage.setItem(STORAGE_KEY_ARCHIVE, JSON.stringify(updated));
+    } catch (e) {
+      console.error(e);
+    }
+    if (activeArchiveRecordId === recordId) {
+      setActiveArchiveRecordId(null);
+      localStorage.removeItem(STORAGE_KEY_ACTIVE_RECORD_ID);
+    }
+  };
+
+  const handleSaveToArchiveSubmit = (options: {
+    recordTitle: string;
+    examDate: string;
+    examType: 'initial' | 'periodic' | 'special';
+    periodicTurn: string;
+    notes: string;
+    isUpdateExisting: boolean;
+  }) => {
+    setSaveStatus('saving');
+    const updatedForm = sanitizeHazards({
+      ...formData,
+      examDate: options.examDate,
+      examType: options.examType,
+      periodicTurn: options.periodicTurn,
+    });
+
+    if (options.isUpdateExisting && activeArchiveRecordId) {
+      const existing = archiveRecords.find(r => r.id === activeArchiveRecordId);
+      if (existing) {
+        const updatedRec: PersonnelArchiveRecord = {
+          ...existing,
+          recordTitle: options.recordTitle,
+          examDate: options.examDate,
+          examType: options.examType,
+          periodicTurn: options.periodicTurn,
+          notes: options.notes,
+          updatedAt: getTodayShamsiDate(),
+          data: updatedForm,
+        };
+        const updatedList = saveOrUpdateArchiveRecord(updatedRec, archiveRecords);
+        setArchiveRecords(updatedList);
+        setSaveStatus('saved');
+        return;
+      }
+    }
+
+    // ثبت به عنوان پرونده جدید در آرشیو
+    const newRecord = createArchiveRecordFromFormData(
+      updatedForm,
+      options.recordTitle,
+      options.notes,
+      options.examType
+    );
+    const updatedList = saveOrUpdateArchiveRecord(newRecord, archiveRecords);
+    setArchiveRecords(updatedList);
+    setActiveArchiveRecordId(newRecord.id);
+    try {
+      localStorage.setItem(STORAGE_KEY_ACTIVE_RECORD_ID, newRecord.id);
+    } catch (e) {
+      console.error(e);
+    }
+    setSaveStatus('saved');
+  };
+
+  const handleResetPersonToDefault = () => {
+    if (!selectedPerson) return;
+    if (window.confirm(`آیا از بازنشانی فرم «${selectedPerson.fname} ${selectedPerson.lname}» به اطلاعات اولیه و لغو تغییرات ذخیره‌شده اطمینان دارید؟`)) {
+      const defaultData = buildFormDataForPerson(selectedPerson);
+      setFormData(defaultData);
+      setSavedFormsMap(prev => {
+        const copy = { ...prev };
+        delete copy[selectedPerson.code];
+        try {
+          localStorage.setItem(STORAGE_KEY_SAVED_MAP, JSON.stringify(copy));
+        } catch (e) {
+          console.error(e);
+        }
+        return copy;
+      });
+    }
+  };
+
+  const handleClear = () => {
+    if (window.confirm('آیا از پاک کردن تمامی اطلاعات فرم فعلی اطمینان دارید؟')) {
+      const today = getTodayShamsiDate();
+      setSelectedPerson(null);
+      setFormData({
+        ...INITIAL_FORM_STATE,
+        examDate: today,
+        signDate: today,
+        employeeId: '',
+        fullName: '',
+        fatherName: '',
+        nationalId: '',
+        birthYear: '',
+        childrenCount: '',
+        curJobTitle: '',
+        curJobDuty: '',
+        curJobStartDate: '',
+        curJobEndDate: '',
+        curHazards: {},
+        prvHazards: {},
+        previousJobHazards: '',
+        hazardNotes: '',
+        expertOpinion: '',
+        fileNumber: '',
+        audiometry: INITIAL_AUDIOMETRY_STATE,
+        medicalHistory: INITIAL_MEDICAL_HISTORY_STATE,
+        physicalExam: INITIAL_PHYSICAL_EXAM_STATE,
+        paraclinical: INITIAL_PARACLINICAL_STATE,
+        finalOpinion: INITIAL_FINAL_OPINION_STATE,
+      });
+    }
+  };
+
+  const handlePrint = () => {
+    window.print();
+  };
+
+  const hasCustomEdits = isMounted && Boolean(selectedPerson && savedFormsMap[selectedPerson.code]);
+
+  const personHeaderData = {
+    fullName: formData.fullName,
+    fatherName: formData.fatherName,
+    nationalId: formData.nationalId,
+    employeeId: formData.employeeId,
+    fileNumber: formData.fileNumber,
+    curJobTitle: formData.curJobTitle,
+    curJobDuty: formData.curJobDuty,
+    examType: formData.examType,
+    examDate: formData.examDate,
+  };
+
+  return (
+    <div className="min-h-screen bg-slate-200/90 flex flex-col antialiased text-slate-800 selection:bg-blue-200" dir="rtl">
+      {/* Top Application Toolbar */}
+      <Toolbar
+        currentPerson={selectedPerson}
+        onPrint={handlePrint}
+        onShowPrintPreview={() => {
+          setPrintModalData(null);
+          setShowPrintPreviewModal(true);
+        }}
+        onClear={handleClear}
+        onResetPersonToDefault={handleResetPersonToDefault}
+        hasCustomEdits={hasCustomEdits}
+        saveStatus={saveStatus}
+        onShowHelp={() => setShowHelpModal(true)}
+        onToggleSidebar={() => setIsSidebarOpen(prev => !prev)}
+        isSidebarOpen={isSidebarOpen}
+        zoomLevel={zoomLevel}
+        onZoomChange={setZoomLevel}
+        onResetZoom={() => setZoomLevel(1.0)}
+        viewMode={viewMode}
+        onViewModeChange={setViewMode}
+        onOpenArchive={() => setShowArchiveModal(true)}
+        onOpenSaveToArchive={() => setShowSaveArchiveModal(true)}
+        archiveRecordsCount={archiveRecords.length}
+        activeRecordTitle={activeArchiveRecord?.recordTitle || null}
+      />
+
+      {/* Main Workspace */}
+      <div className="flex-1 flex relative">
+        {/* Floating Open Sidebar Button when sidebar is closed */}
+        {!isSidebarOpen && (
+          <button
+            type="button"
+            onClick={() => setIsSidebarOpen(true)}
+            className="fixed top-20 right-0 z-30 bg-slate-900/95 hover:bg-blue-600 text-white pl-3.5 pr-2.5 py-2 rounded-l-xl shadow-xl border-y border-l border-slate-700/80 flex items-center gap-2 cursor-pointer transition-all duration-200 no-print group"
+            title="باز کردن منوی پرسنل"
+          >
+            <Users className="w-4 h-4 text-blue-400 group-hover:text-white" />
+            <span className="text-[8pt] font-bold">فهرست پرسنل</span>
+            <span className="text-[7.2pt] font-mono bg-slate-800 group-hover:bg-blue-700 px-1.5 py-0.5 rounded text-slate-300 group-hover:text-white">
+              {PERSONNEL_LIST.length}
+            </span>
+          </button>
+        )}
+
+        {/* Personnel Directory Sidebar */}
+        <Sidebar
+          selectedPersonCode={selectedPerson?.code || null}
+          onSelectPerson={handleSelectPerson}
+          isOpen={isSidebarOpen}
+          onToggle={() => setIsSidebarOpen(prev => !prev)}
+          recordsCountMap={getPersonnelRecordsCountMap(archiveRecords)}
+          onOpenPersonArchive={person => {
+            handleSelectPerson(person);
+            setShowArchiveModal(true);
+          }}
+        />
+
+        {/* Paper Sheet Preview Area */}
+        <main
+          className={`flex-1 transition-[margin] duration-300 p-3 sm:p-6 flex flex-col items-center justify-start overflow-x-auto ${
+            isSidebarOpen ? 'lg:mr-[320px]' : 'mr-0'
+          }`}
+        >
+          {/* Notice Banner */}
+          <div className="w-full max-w-[210mm] mb-3 no-print flex items-center justify-between bg-blue-50 border border-blue-200 rounded-lg px-3.5 py-2 text-[8.3pt] text-blue-900 shadow-sm flex-wrap gap-2">
+            <div className="flex items-center gap-2">
+              <Info className="w-4 h-4 text-blue-600 flex-shrink-0" />
+              <span>
+                <strong>پرونده جامع سلامت شغلی شاغل (۶ صفحه رسمی وزارت بهداشت):</strong> ۱. معاینات شغلی • ۲. شنوایی‌سنجی • ۳. سوابق پزشکی و ارگان‌ها • ۴. معاینات بالینی • ۵. آزمایشات و پاراکلینیک • ۶. نظریه نهایی طب کار.
+              </span>
+            </div>
+            <div className="flex items-center gap-2">
+              <button
+                onClick={() => setShowArchiveModal(true)}
+                className="bg-indigo-600 hover:bg-indigo-700 text-white px-2.5 py-1 rounded-md text-[7.8pt] font-bold flex items-center gap-1 shadow-xs cursor-pointer transition-colors"
+                title="مشاهده و مرور تمامی سوابق جدید و قدیمی پرسنل"
+              >
+                <Archive className="w-3.5 h-3.5" />
+                <span>آرشیو سوابق پرونده‌ها ({archiveRecords.length})</span>
+              </button>
+              <button
+                onClick={() => {
+                  setPrintModalData(null);
+                  setShowPrintPreviewModal(true);
+                }}
+                className="text-blue-700 hover:text-blue-900 font-bold whitespace-nowrap underline underline-offset-2 flex items-center gap-1 cursor-pointer"
+              >
+                پیش‌نمایش و چاپ پرونده
+              </button>
+            </div>
+          </div>
+
+          {/* Scalable Container for Form */}
+          <div
+            className="print-page-container transition-transform origin-top my-1 flex flex-col items-center gap-8"
+            style={{
+              transform: `scale(${zoomLevel})`,
+              transformOrigin: 'top center',
+            }}
+          >
+            {/* Page 1 (Occupational Health Exam) */}
+            <div className={`w-full flex justify-center ${viewMode === 'page1' || viewMode === 'all' ? 'block' : 'hidden print:block'}`}>
+              <FormA4 data={formData} onChange={handleFormChange} />
+            </div>
+
+            {/* Page 2 (Audiometry & Audiogram) */}
+            <div className={`w-full flex justify-center ${viewMode === 'page2' || viewMode === 'all' ? 'block' : 'hidden print:block'}`}>
+              <AudiometryFormA4
+                personData={personHeaderData}
+                data={formData.audiometry}
+                onChange={handleAudiometryChange}
+              />
+            </div>
+
+            {/* Page 3 (Medical History & Organ Examination Part 1) */}
+            <div className={`w-full flex justify-center ${viewMode === 'page3' || viewMode === 'all' ? 'block' : 'hidden print:block'}`}>
+              <MedicalHistoryFormA4
+                personData={personHeaderData}
+                data={formData.medicalHistory}
+                onChange={handleMedicalHistoryChange}
+              />
+            </div>
+
+            {/* Page 4 (Physical Examination - Clinical Exams) */}
+            <div className={`w-full flex justify-center ${viewMode === 'page4' || viewMode === 'all' ? 'block' : 'hidden print:block'}`}>
+              <PhysicalExamFormA4
+                personData={personHeaderData}
+                data={formData.physicalExam}
+                onChange={handlePhysicalExamChange}
+              />
+            </div>
+
+            {/* Page 5 (Paraclinical, Lab Tests & Paraclinical Exams) */}
+            <div className={`w-full flex justify-center ${viewMode === 'page5' || viewMode === 'all' ? 'block' : 'hidden print:block'}`}>
+              <ParaclinicalFormA4
+                personData={personHeaderData}
+                data={formData.paraclinical}
+                onChange={handleParaclinicalChange}
+              />
+            </div>
+
+            {/* Page 6 (Final Medical Opinion & Supplementary Paraclinical) */}
+            <div className={`w-full flex justify-center ${viewMode === 'page6' || viewMode === 'all' ? 'block' : 'hidden print:block'}`}>
+              <FinalOpinionFormA4
+                personData={personHeaderData}
+                data={formData.finalOpinion}
+                onChange={handleFinalOpinionChange}
+              />
+            </div>
+          </div>
+        </main>
+      </div>
+
+      {/* Help & Printing Guide Modal */}
+      {showHelpModal && (
+        <div className="fixed inset-0 bg-black/60 z-50 flex items-center justify-center p-4 no-print animate-fadeIn">
+          <div className="bg-white rounded-2xl max-w-lg w-full p-6 shadow-2xl relative" dir="rtl">
+            <button
+              onClick={() => setShowHelpModal(false)}
+              className="absolute top-4 left-4 p-1 text-slate-400 hover:text-slate-700 rounded-lg cursor-pointer"
+            >
+              <X className="w-5 h-5" />
+            </button>
+            <h3 className="font-bold text-slate-900 text-base mb-3 flex items-center gap-2">
+              <FileText className="w-5 h-5 text-blue-600" />
+              راهنمای استفاده از سامانه پرونده پزشکی
+            </h3>
+            <div className="space-y-3 text-[8.5pt] text-slate-700 leading-relaxed">
+              <p>
+                این سامانه مختص ثبت، تکمیل تعاملی، ویرایش و چاپ ۶ صفحه رسمی پرونده جامع معاینات سلامت شغلی شاغل مصوب وزارت بهداشت است:
+              </p>
+              <ul className="list-disc pr-4 space-y-1">
+                <li><strong>صفحه ۱:</strong> مشخصات فردی، سوابق شغلی و ارزیابی عوامل زیان‌آور محیط کار</li>
+                <li><strong>صفحه ۲:</strong> ارزیابی شنوایی‌سنجی، رسم ادیوگرام راست و چپ و آزمون‌های گفتاری</li>
+                <li><strong>صفحه ۳:</strong> سوابق فردی، خانوادگی، پزشکی و علائم حیاتی و معاینات اولیه ارگان‌ها</li>
+                <li><strong>صفحه ۴:</strong> معاینات بالینی دستگاه‌ها و ارگان‌های بدن (بخش دهم)</li>
+                <li><strong>صفحه ۵:</strong> آزمایش‌های پاراکلینیک، اسپیرومتری و بینایی‌سنجی (بخش یازدهم)</li>
+                <li><strong>صفحه ۶:</strong> اقدامات پاراکلینیک تکمیلی (CXR, ECG)، ثبت مشاوره‌ها و ارجاع‌ها، و نظریه نهایی متخصص طب کار</li>
+                <li>می‌توانید با استفاده از زبانه‌های بالای صفحه بین صفحات جابجا شده یا با انتخاب گزینه «همه صفحات» هر ۶ صفحه را همزمان مشاهده و تکمیل فرمایید.</li>
+                <li>برای چاپ دقیق و فیت شده روی برگه A4، از دکمه «پیش‌نمایش و چاپ» یا کلید میانبر Ctrl+P استفاده نمایید.</li>
+              </ul>
+            </div>
+            <div className="mt-6 flex justify-end">
+              <button
+                onClick={() => setShowHelpModal(false)}
+                className="px-4 py-2 bg-blue-600 text-white font-bold rounded-xl text-[8.5pt] hover:bg-blue-700 cursor-pointer"
+              >
+                متوجه شدم
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Personnel Archive Modal */}
+      <PersonnelArchiveModal
+        isOpen={showArchiveModal}
+        onClose={() => setShowArchiveModal(false)}
+        selectedPerson={selectedPerson}
+        records={archiveRecords}
+        activeRecordId={activeArchiveRecordId}
+        onRecordsChange={(newRecords) => {
+          setArchiveRecords(newRecords);
+          try {
+            localStorage.setItem(STORAGE_KEY_ARCHIVE, JSON.stringify(newRecords));
+          } catch (e) {
+            console.error(e);
+          }
+        }}
+        onLoadRecord={(rec) => {
+          handleSelectArchiveRecord(rec);
+          setShowArchiveModal(false);
+        }}
+        onOpenSaveModal={() => {
+          setShowArchiveModal(false);
+          setShowSaveArchiveModal(true);
+        }}
+        onPrintRecord={(rec) => {
+          setPrintModalData(rec);
+          setShowArchiveModal(false);
+          setShowPrintPreviewModal(true);
+        }}
+      />
+
+      {/* Save to Archive Modal */}
+      <SaveToArchiveModal
+        isOpen={showSaveArchiveModal}
+        onClose={() => setShowSaveArchiveModal(false)}
+        formData={formData}
+        activeRecord={activeArchiveRecord}
+        onSave={(options) => {
+          handleSaveToArchiveSubmit(options);
+          setShowSaveArchiveModal(false);
+        }}
+      />
+
+      {/* Print Preview Modal */}
+      <PrintPreviewModal
+        isOpen={showPrintPreviewModal}
+        onClose={() => {
+          setShowPrintPreviewModal(false);
+          setPrintModalData(null);
+        }}
+        data={printModalData ? printModalData.data : formData}
+        onPrint={handlePrint}
+      />
+    </div>
+  );
+}
