@@ -76,7 +76,7 @@ const SaveNewPersonnelDialog: React.FC<SaveNewPersonnelModalProps> = ({
       lname: cleanLname || cleanCode,
       fatherName: fatherName.trim(),
       natid: natid.trim(),
-      bdate: birthYear ? `${birthYear}/01/01` : '',
+      bdate: birthYear.trim(),
       gender,
       marital,
       children: children.trim() || '0',
@@ -207,17 +207,16 @@ const SaveNewPersonnelDialog: React.FC<SaveNewPersonnelModalProps> = ({
               />
             </div>
 
-            {/* سال تولد */}
+            {/* تاریخ تولد */}
             <div>
               <label className="block text-[8pt] font-bold text-slate-700 mb-1">
-                سال تولد (شمسی)
+                تاریخ تولد (شمسی)
               </label>
               <input
                 type="text"
                 value={birthYear}
                 onChange={e => setBirthYear(e.target.value)}
-                placeholder="مثال: 1368"
-                maxLength={4}
+                placeholder="روز/ماه/سال (مثال: 1368/04/15 یا 1368)"
                 className="w-full font-mono bg-slate-50 border border-slate-300 rounded-lg px-3 py-2 text-xs focus:bg-white focus:border-blue-500 outline-none"
               />
             </div>

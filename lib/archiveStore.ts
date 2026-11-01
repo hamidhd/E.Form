@@ -128,17 +128,13 @@ export function buildInitialFormDataForPerson(
   const curHazardsObj: Record<string, boolean> = {};
   if (deptInfo && deptInfo.h) {
     deptInfo.h.forEach(hazardKey => {
-      if (hazardKey !== 'heavy_load') {
-        curHazardsObj[hazardKey] = true;
-      }
+      curHazardsObj[hazardKey] = true;
     });
   }
-  curHazardsObj['heavy_load'] = false;
 
   let notesText = '';
   if (deptInfo && deptInfo.h && deptInfo.h.length > 0) {
-    const filteredHazards = deptInfo.h.filter(k => k !== 'heavy_load');
-    const hazardNames = filteredHazards.map(k => HAZARD_LABELS[k] || k).join('، ');
+    const hazardNames = deptInfo.h.map(k => HAZARD_LABELS[k] || k).join('، ');
     notesText = `عوامل زیان‌آور شناسایی‌شده در واحد «${person.dept}»: ${hazardNames}. نتایج پایش‌های آلاینده‌سنجی نشان‌دهنده لزوم کاربرد منظم وسایل حفاظت فردی و کنترل‌های فنی است.`;
   }
 
@@ -158,7 +154,7 @@ export function buildInitialFormDataForPerson(
     gender: person.gender === 'مونث' ? 'female' : 'male',
     marital: person.marital?.includes('مجرد') ? 'single' : 'married',
     childrenCount: person.children || '0',
-    birthYear: person.bdate ? person.bdate.substring(0, 4) : '',
+    birthYear: person.bdate || '',
     nationalId: person.natid,
     militaryStatus: 'served',
     militaryBranch: 'نیروی زمینی',
@@ -167,7 +163,7 @@ export function buildInitialFormDataForPerson(
     curJobTitle: person.jobtitle || '',
     curJobDuty: person.dept || '',
     curJobStartDate: person.startDate || '',
-    curJobEndDate: 'تاکنون',
+    curJobEndDate: '',
     curJobChangeReason: '',
     prvJobTitle: '',
     prvJobDuty: '',
@@ -397,6 +393,140 @@ export function saveOrUpdateArchiveRecord(
 }
 
 /**
+ * پیدا کردن پرونده ثبت‌شده برای یک شخص در سال مشخص
+ */
+export function findExistingRecordForPersonAndYear(
+  records: PersonnelArchiveRecord[],
+  personCode: string,
+  year: string,
+  examType?: string
+): PersonnelArchiveRecord | undefined {
+  if (!personCode) return undefined;
+  return records.find(r => {
+    if (r.personCode !== personCode) return false;
+    const rYear = r.examDate ? r.examDate.substring(0, 4) : '';
+    const matchYear = !year || rYear === year;
+    const matchType = !examType || r.examType === examType;
+    return matchYear && matchType;
+  });
+}
+
+/**
+ * ذخیره هوشمند و یکپارچه پرونده ۶ صفحه‌ای برای شاغل:
+ * اگر برای این شخص در این سال پرونده قبلاً وجود داشته باشد، همان پرونده را به‌روزرسانی می‌کند
+ * تا از چندتکه شدن و ایجاد ۶ پرونده مجزا پس از تکمیل هر صفحه جلوگیری شود.
+ */
+export function saveOrConsolidateDossier(
+  formData: FormDataState,
+  options: {
+    recordTitle?: string;
+    examDate?: string;
+    examType?: 'initial' | 'periodic' | 'special';
+    periodicTurn?: string;
+    notes?: string;
+    activeRecordId?: string | null;
+    forceNewRecord?: boolean;
+    isUpdateExisting?: boolean;
+    existingRecordId?: string;
+  },
+  allRecords?: PersonnelArchiveRecord[]
+): {
+  updatedList: PersonnelArchiveRecord[];
+  savedRecord: PersonnelArchiveRecord;
+  record: PersonnelArchiveRecord;
+  isUpdated: boolean;
+  isNew: boolean;
+} {
+  const current = allRecords || getArchiveRecords();
+  const code = formData.employeeId || formData.fileNumber || 'unknown';
+  const examDate = options.examDate || formData.examDate || getTodayShamsiDate();
+  const year = examDate.substring(0, 4);
+  const examType = options.examType || formData.examType || 'periodic';
+  const person = PERSONNEL_LIST.find(p => p.code === code);
+  const today = getTodayShamsiDate();
+
+  const isForcedNew = options.forceNewRecord === true || options.isUpdateExisting === false;
+  const targetId = options.existingRecordId || options.activeRecordId;
+
+  let targetRecord: PersonnelArchiveRecord | undefined;
+
+  // ۱. بررسی بر اساس شناسه پرونده در حال ویرایش
+  if (targetId && !isForcedNew) {
+    targetRecord = current.find(r => r.id === targetId);
+  }
+
+  // ۲. در صورتی که شناسه ثبت نشده باشد، بررسی کن که آیا برای این شاغل در همین سال پرونده‌ای وجود دارد
+  if (!targetRecord && !isForcedNew && code !== 'unknown') {
+    targetRecord = findExistingRecordForPersonAndYear(current, code, year, examType);
+  }
+
+  const updatedFormData: FormDataState = {
+    ...formData,
+    examDate,
+    examType,
+    periodicTurn: options.periodicTurn !== undefined ? options.periodicTurn : (formData.periodicTurn || ''),
+  };
+
+  if (targetRecord) {
+    // به‌روزرسانی پرونده موجود (یکپارچه‌سازی تمام ۶ صفحه در پرونده واحد شاغل)
+    const updatedRecord: PersonnelArchiveRecord = {
+      ...targetRecord,
+      personCode: code,
+      personName: formData.fullName || targetRecord.personName || (person ? `${person.fname} ${person.lname}` : 'شاغل'),
+      nationalId: formData.nationalId || targetRecord.nationalId || person?.natid || '',
+      dept: formData.curJobDuty || targetRecord.dept || person?.dept || '',
+      jobtitle: formData.curJobTitle || targetRecord.jobtitle || person?.jobtitle || '',
+      recordTitle: options.recordTitle || targetRecord.recordTitle || `معاینات ${examType === 'initial' ? 'بدو استخدام' : 'دوره‌ای'} سال ${year}`,
+      examDate,
+      examType,
+      periodicTurn: options.periodicTurn !== undefined ? options.periodicTurn : targetRecord.periodicTurn,
+      notes: options.notes !== undefined ? options.notes : targetRecord.notes,
+      updatedAt: today,
+      data: updatedFormData,
+      summary: extractRecordSummary(updatedFormData),
+    };
+
+    const updatedList = saveOrUpdateArchiveRecord(updatedRecord, current);
+    return {
+      updatedList,
+      savedRecord: updatedRecord,
+      record: updatedRecord,
+      isUpdated: true,
+      isNew: false,
+    };
+  } else {
+    // ایجاد پرونده جامع جدید
+    const title = options.recordTitle || `معاینات ${examType === 'initial' ? 'بدو استخدام' : 'دوره‌ای'} سال ${year}`;
+    const newRecord: PersonnelArchiveRecord = {
+      id: `rec_${code}_${year}_${Date.now()}`,
+      personCode: code,
+      personName: formData.fullName || (person ? `${person.fname} ${person.lname}` : 'شاغل'),
+      nationalId: formData.nationalId || person?.natid || '',
+      dept: formData.curJobDuty || person?.dept || '',
+      jobtitle: formData.curJobTitle || person?.jobtitle || '',
+      recordTitle: title,
+      examDate,
+      examType,
+      periodicTurn: options.periodicTurn || '',
+      notes: options.notes || 'پرونده جامع ۶ صفحه‌ای سلامت شغلی',
+      summary: extractRecordSummary(updatedFormData),
+      createdAt: today,
+      updatedAt: today,
+      data: updatedFormData,
+    };
+
+    const updatedList = saveOrUpdateArchiveRecord(newRecord, current);
+    return {
+      updatedList,
+      savedRecord: newRecord,
+      record: newRecord,
+      isUpdated: false,
+      isNew: true,
+    };
+  }
+}
+
+/**
  * ایجاد رکورد جدید در آرشیو از فرم فعال
  */
 export function createArchiveRecordFromFormData(
@@ -618,3 +748,120 @@ export function exportArchiveAsCSV(records: PersonnelArchiveRecord[]): string {
   // UTF-8 BOM for Excel Persian compatibility
   return '\uFEFF' + [headers.join(','), ...rows].join('\r\n');
 }
+
+export interface PersonYearArchiveGroup {
+  personCode: string;
+  personName: string;
+  nationalId: string;
+  dept: string;
+  jobtitle: string;
+  recordsByYear: Record<string, PersonnelArchiveRecord[]>;
+  years: string[];
+  totalRecords: number;
+}
+
+export interface DepartmentArchiveGroup {
+  deptName: string;
+  totalRecords: number;
+  uniquePersonnelCount: number;
+  personnel: PersonYearArchiveGroup[];
+}
+
+/**
+ * گروه‌بندی سوابق بر اساس دپارتمان / قسمت و سنوات پرسنل
+ */
+export function groupRecordsByDepartmentAndYears(
+  records: PersonnelArchiveRecord[],
+  allPersonnelList: Person[]
+): DepartmentArchiveGroup[] {
+  const personMap = new Map<string, PersonYearArchiveGroup>();
+
+  allPersonnelList.forEach(p => {
+    personMap.set(p.code, {
+      personCode: p.code,
+      personName: `${p.fname} ${p.lname}`,
+      nationalId: p.natid,
+      dept: p.dept || 'سایر واحدها',
+      jobtitle: p.jobtitle || '',
+      recordsByYear: {},
+      years: [],
+      totalRecords: 0,
+    });
+  });
+
+  records.forEach(r => {
+    let pGroup = personMap.get(r.personCode);
+    if (!pGroup) {
+      pGroup = {
+        personCode: r.personCode,
+        personName: r.personName,
+        nationalId: r.nationalId,
+        dept: r.dept || 'سایر واحدها',
+        jobtitle: r.jobtitle || '',
+        recordsByYear: {},
+        years: [],
+        totalRecords: 0,
+      };
+      personMap.set(r.personCode, pGroup);
+    }
+
+    const year = r.examDate ? r.examDate.substring(0, 4) : 'نامشخص';
+    if (!pGroup.recordsByYear[year]) {
+      pGroup.recordsByYear[year] = [];
+      pGroup.years.push(year);
+    }
+    pGroup.recordsByYear[year].push(r);
+    pGroup.totalRecords++;
+  });
+
+  personMap.forEach(p => {
+    p.years.sort().reverse();
+  });
+
+  const deptMap = new Map<string, DepartmentArchiveGroup>();
+
+  personMap.forEach(p => {
+    const dept = p.dept || 'سایر واحدها';
+    let dGroup = deptMap.get(dept);
+    if (!dGroup) {
+      dGroup = {
+        deptName: dept,
+        totalRecords: 0,
+        uniquePersonnelCount: 0,
+        personnel: [],
+      };
+      deptMap.set(dept, dGroup);
+    }
+    dGroup.personnel.push(p);
+    dGroup.totalRecords += p.totalRecords;
+    if (p.totalRecords > 0) {
+      dGroup.uniquePersonnelCount++;
+    }
+  });
+
+  return Array.from(deptMap.values()).sort((a, b) => a.deptName.localeCompare(b.deptName, 'fa'));
+}
+
+/**
+ * گروه‌بندی سوابق یک شاغل به تفکیک سنوات
+ */
+export function groupPersonRecordsByYears(records: PersonnelArchiveRecord[], personCode: string): {
+  year: string;
+  records: PersonnelArchiveRecord[];
+}[] {
+  const pRecords = records.filter(r => r.personCode === personCode);
+  const map: Record<string, PersonnelArchiveRecord[]> = {};
+
+  pRecords.forEach(r => {
+    const year = r.examDate ? r.examDate.substring(0, 4) : 'نامشخص';
+    if (!map[year]) map[year] = [];
+    map[year].push(r);
+  });
+
+  const sortedYears = Object.keys(map).sort().reverse();
+  return sortedYears.map(year => ({
+    year,
+    records: map[year],
+  }));
+}
+

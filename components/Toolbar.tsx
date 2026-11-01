@@ -51,6 +51,7 @@ interface ToolbarProps {
   onViewModeChange: (mode: PageViewMode) => void;
   onOpenArchive?: () => void;
   onOpenSaveToArchive?: () => void;
+  onQuickSaveDossier?: () => void;
   archiveRecordsCount?: number;
   activeRecordTitle?: string | null;
 }
@@ -76,6 +77,7 @@ export const Toolbar: React.FC<ToolbarProps> = ({
   onViewModeChange,
   onOpenArchive,
   onOpenSaveToArchive,
+  onQuickSaveDossier,
   archiveRecordsCount = 0,
   activeRecordTitle = null,
 }) => {
@@ -291,16 +293,29 @@ export const Toolbar: React.FC<ToolbarProps> = ({
             </button>
           )}
 
-          {/* Archive Save Button */}
-          {onOpenSaveToArchive && (
+          {/* 1-Click Save 6-Page Dossier Button */}
+          {onQuickSaveDossier && (
             <button
               type="button"
-              onClick={onOpenSaveToArchive}
-              className="inline-flex items-center gap-1 px-2.5 py-1.5 bg-indigo-50 hover:bg-indigo-100 border border-indigo-300 text-indigo-800 font-bold rounded-lg text-[8pt] shadow-xs transition-colors cursor-pointer"
-              title="ذخیره این پرونده در آرشیو سوابق"
+              onClick={onQuickSaveDossier}
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-emerald-600 hover:bg-emerald-700 text-white font-bold rounded-lg text-[8pt] shadow-xs hover:shadow transition-all cursor-pointer"
+              title="ذخیره یا بروزرسانی تمام ۶ صفحه پرونده در یک فایل واحد (بدون ایجاد فایل‌های مجزا برای هر صفحه)"
             >
-              <Save className="w-3.5 h-3.5 text-indigo-600" />
-              <span>ذخیره در آرشیو</span>
+              <Save className="w-3.5 h-3.5" />
+              <span className="whitespace-nowrap">ذخیره پرونده ۶ صفحه‌ای</span>
+            </button>
+          )}
+
+          {/* Archive Browser / Management Button */}
+          {onOpenArchive && (
+            <button
+              type="button"
+              onClick={onOpenArchive}
+              className="inline-flex items-center gap-1 px-2.5 py-1.5 bg-indigo-50 hover:bg-indigo-100 border border-indigo-300 text-indigo-800 font-bold rounded-lg text-[8pt] shadow-2xs transition-colors cursor-pointer"
+              title="مشاهده بایگانی سوابق، تفکیک واحدها و بررسی پرونده‌های ۶ صفحه‌ای"
+            >
+              <Archive className="w-3.5 h-3.5 text-indigo-600" />
+              <span>بایگانی ({archiveRecordsCount})</span>
             </button>
           )}
 

@@ -62,6 +62,8 @@ import {
   getPersonnelRecordsCountMap,
   generateDefaultSeedArchive,
   extractRecordSummary,
+  saveOrConsolidateDossier,
+  findExistingRecordForPersonAndYear,
   STORAGE_KEY_ARCHIVE,
   STORAGE_KEY_ACTIVE_RECORD_ID,
 } from '@/lib/archiveStore';
@@ -83,14 +85,6 @@ function sanitizeHazards(data: FormDataState): FormDataState {
   // اطمینان کامل از مقداردهی شدن curHazards و prvHazards
   sanitized.curHazards = { ...(data.curHazards || {}) };
   sanitized.prvHazards = { ...(data.prvHazards || {}) };
-
-  // حذف مخاطره حمل بار سنگین طبق رویه کارخانه
-  if (sanitized.curHazards['heavy_load']) {
-    delete sanitized.curHazards['heavy_load'];
-  }
-  if (sanitized.prvHazards['heavy_load']) {
-    delete sanitized.prvHazards['heavy_load'];
-  }
 
   sanitized.audiometry = sanitized.audiometry
     ? { ...INITIAL_AUDIOMETRY_STATE, ...sanitized.audiometry }
@@ -135,7 +129,7 @@ const INITIAL_FORM_STATE: FormDataState = {
   curJobTitle: '',
   curJobDuty: '',
   curJobStartDate: '',
-  curJobEndDate: 'تاکنون',
+  curJobEndDate: '',
   curJobChangeReason: '',
   prvJobTitle: '',
   prvJobDuty: '',
@@ -164,20 +158,13 @@ function buildFormDataForPerson(person: Person | null): FormDataState {
   const curHazardsObj: Record<string, boolean> = {};
   if (deptInfo && deptInfo.h) {
     deptInfo.h.forEach(hazardKey => {
-      // به علت وجود جرثقیل سقفی در تمامی سالن‌ها، حمل بار سنگین برای هیچ پرسنلی تیک نمی‌خورد
-      if (hazardKey !== 'heavy_load') {
-        curHazardsObj[hazardKey] = true;
-      }
+      curHazardsObj[hazardKey] = true;
     });
   }
-  // صراحتاً اطمینان حاصل شود که heavy_load تیک نخورده است
-  curHazardsObj['heavy_load'] = false;
 
   let notesText = '';
   if (deptInfo && deptInfo.h && deptInfo.h.length > 0) {
-    // حذف حمل بار سنگین از لیست مخاطرات
-    const filteredHazards = deptInfo.h.filter(k => k !== 'heavy_load');
-    const hazardNames = filteredHazards.map(k => HAZARD_LABELS[k] || k).join('، ');
+    const hazardNames = deptInfo.h.map(k => HAZARD_LABELS[k] || k).join('، ');
     notesText = `عوامل زیان‌آور شناسایی‌شده در واحد «${person.dept}»: ${hazardNames}. نتایج پایش‌های آلاینده‌سنجی نشان‌دهنده لزوم کاربرد منظم وسایل حفاظت فردی و کنترل‌های فنی است.`;
   }
 
@@ -194,12 +181,12 @@ function buildFormDataForPerson(person: Person | null): FormDataState {
     fullName: `${person.fname} ${person.lname}`,
     fatherName: person.fatherName || '',
     nationalId: person.natid,
-    birthYear: person.bdate ? person.bdate.substring(0, 4) : '',
+    birthYear: person.bdate || '',
     childrenCount: person.children || '0',
     curJobTitle: person.jobtitle,
     curJobDuty: `شاغل در بخش ${person.dept}`,
     curJobStartDate: person.startDate || '1400/01/01',
-    curJobEndDate: 'تاکنون',
+    curJobEndDate: '',
     curHazards: curHazardsObj,
     hazardNotes: notesText,
     expertOpinion: opinionText,
@@ -229,7 +216,7 @@ function createBlankFormData(): FormDataState {
     curJobTitle: '',
     curJobDuty: '',
     curJobStartDate: '',
-    curJobEndDate: 'تاکنون',
+    curJobEndDate: '',
     curJobChangeReason: '',
     prvJobTitle: '',
     prvJobDuty: '',
@@ -493,6 +480,24 @@ export default function Page() {
   const handleSelectPerson = (person: Person) => {
     setSelectedPerson(person);
     setIsNewPersonnelDraft(false);
+
+    // بررسی اینکه آیا این شاغل سابقه پرونده ثبت‌شده در آرشیو دارد یا خیر
+    const personDossiers = archiveRecords.filter(r => r.personCode === person.code);
+    if (personDossiers.length > 0) {
+      // مرتب‌سازی بر اساس تاریخ معاینه از جدیدترین به قدیمی‌ترین
+      const sorted = [...personDossiers].sort((a, b) => (b.examDate || '').localeCompare(a.examDate || ''));
+      const latest = sorted[0];
+      setActiveArchiveRecordId(latest.id);
+      try {
+        localStorage.setItem(STORAGE_KEY_ACTIVE_RECORD_ID, latest.id);
+      } catch (e) {
+        console.error(e);
+      }
+      setFormData(sanitizeHazards(latest.data));
+      return;
+    }
+
+    // در صورتی که سابقه‌ای در آرشیو نباشد
     setActiveArchiveRecordId(null);
     try {
       localStorage.removeItem(STORAGE_KEY_ACTIVE_RECORD_ID);
@@ -675,6 +680,7 @@ export default function Page() {
     periodicTurn: string;
     notes: string;
     isUpdateExisting: boolean;
+    existingRecordId?: string;
   }) => {
     setSaveStatus('saving');
     const updatedForm = sanitizeHazards({
@@ -684,44 +690,71 @@ export default function Page() {
       periodicTurn: options.periodicTurn,
     });
 
-    if (options.isUpdateExisting && activeArchiveRecordId) {
-      const existing = archiveRecords.find(r => r.id === activeArchiveRecordId);
-      if (existing) {
-        const updatedRec: PersonnelArchiveRecord = {
-          ...existing,
-          recordTitle: options.recordTitle,
-          examDate: options.examDate,
-          examType: options.examType,
-          periodicTurn: options.periodicTurn,
-          notes: options.notes,
-          updatedAt: getTodayShamsiDate(),
-          data: updatedForm,
-        };
-        const updatedList = saveOrUpdateArchiveRecord(updatedRec, archiveRecords);
-        setArchiveRecords(updatedList);
-        setSaveStatus('saved');
-        showToast('پرونده در آرشیو با موفقیت بروزرسانی شد.');
-        return;
-      }
-    }
-
-    // ثبت به عنوان پرونده جدید در آرشیو
-    const newRecord = createArchiveRecordFromFormData(
+    const result = saveOrConsolidateDossier(
       updatedForm,
-      options.recordTitle,
-      options.notes,
-      options.examType
+      {
+        recordTitle: options.recordTitle,
+        examDate: options.examDate,
+        examType: options.examType,
+        periodicTurn: options.periodicTurn,
+        notes: options.notes,
+        isUpdateExisting: options.isUpdateExisting,
+        existingRecordId: options.existingRecordId || activeArchiveRecordId || undefined,
+      },
+      archiveRecords
     );
-    const updatedList = saveOrUpdateArchiveRecord(newRecord, archiveRecords);
-    setArchiveRecords(updatedList);
-    setActiveArchiveRecordId(newRecord.id);
+
+    setArchiveRecords(result.updatedList);
+    setActiveArchiveRecordId(result.record.id);
     try {
-      localStorage.setItem(STORAGE_KEY_ACTIVE_RECORD_ID, newRecord.id);
+      localStorage.setItem(STORAGE_KEY_ARCHIVE, JSON.stringify(result.updatedList));
+      localStorage.setItem(STORAGE_KEY_ACTIVE_RECORD_ID, result.record.id);
     } catch (e) {
       console.error(e);
     }
     setSaveStatus('saved');
-    showToast('پرونده با موفقیت در آرشیو سوابق ذخیره شد.');
+    if (result.isNew) {
+      showToast('پرونده جامع ۶ صفحه‌ای با موفقیت به آرشیو سنوات شاغل اضافه شد.');
+    } else {
+      showToast('پرونده ۶ صفحه‌ای شاغل با موفقیت در آرشیو تجمیع و بروزرسانی شد.');
+    }
+  };
+
+  // ذخیره‌سازی سریع تک‌کلیکه پرونده ۶ صفحه‌ای (بدون ایجاد فایل‌های پراکنده به ازای هر صفحه)
+  const handleQuickSaveDossier = () => {
+    if (!formData.fullName && !formData.employeeId) {
+      showToast('لطفاً ابتدا نام یا کد پرسنلی را مشخص فرمایید.');
+      return;
+    }
+    setSaveStatus('saving');
+    const today = getTodayShamsiDate();
+    const curYear = formData.examDate ? formData.examDate.substring(0, 4) : today.substring(0, 4);
+    const title = activeArchiveRecord?.recordTitle || `پرونده سلامت شغلی ${curYear} - ${formData.fullName || 'شاغل'}`;
+
+    const result = saveOrConsolidateDossier(
+      formData,
+      {
+        recordTitle: title,
+        examDate: formData.examDate || today,
+        examType: formData.examType || 'periodic',
+        periodicTurn: formData.periodicTurn || '',
+        notes: activeArchiveRecord?.notes || 'ذخیره خودکار پرونده جامع ۶ صفحه‌ای',
+        isUpdateExisting: true,
+        existingRecordId: activeArchiveRecordId || undefined,
+      },
+      archiveRecords
+    );
+
+    setArchiveRecords(result.updatedList);
+    setActiveArchiveRecordId(result.record.id);
+    try {
+      localStorage.setItem(STORAGE_KEY_ARCHIVE, JSON.stringify(result.updatedList));
+      localStorage.setItem(STORAGE_KEY_ACTIVE_RECORD_ID, result.record.id);
+    } catch (e) {
+      console.error(e);
+    }
+    setSaveStatus('saved');
+    showToast(`پرونده جامع ۶ صفحه‌ای ${formData.fullName || ''} با موفقیت در آرشیو ذخیره گردید.`);
   };
 
   const handleResetPersonToDefault = () => {
@@ -887,6 +920,7 @@ export default function Page() {
         onViewModeChange={setViewMode}
         onOpenArchive={() => setShowArchiveModal(true)}
         onOpenSaveToArchive={() => setShowSaveArchiveModal(true)}
+        onQuickSaveDossier={handleQuickSaveDossier}
         archiveRecordsCount={archiveRecords.length}
         activeRecordTitle={activeArchiveRecord?.recordTitle || null}
       />
@@ -1161,6 +1195,7 @@ export default function Page() {
         onClose={() => setShowSaveArchiveModal(false)}
         formData={formData}
         activeRecord={activeArchiveRecord}
+        allRecords={archiveRecords}
         onSave={(options) => {
           handleSaveToArchiveSubmit(options);
           setShowSaveArchiveModal(false);

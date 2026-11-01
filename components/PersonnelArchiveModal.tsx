@@ -28,10 +28,14 @@ import {
   Clock,
   Sparkles,
   ChevronDown,
+  ChevronRight,
   Check,
   FileSpreadsheet,
   PlusCircle,
   Eye,
+  Folder,
+  FolderCheck,
+  Layers as LayersIcon,
 } from 'lucide-react';
 import { Person, PERSONNEL_LIST } from '@/lib/personnelData';
 import {
@@ -45,9 +49,14 @@ import {
   importArchiveFromJSON,
   exportArchiveAsCSV,
   extractRecordSummary,
+  groupRecordsByDepartmentAndYears,
+  groupPersonRecordsByYears,
+  DepartmentArchiveGroup,
+  PersonYearArchiveGroup,
 } from '@/lib/archiveStore';
 import { FormDataState } from './FormA4';
 import { getTodayShamsiDate } from '@/lib/dateUtils';
+import { DossierViewerModal } from './DossierViewerModal';
 
 interface PersonnelArchiveModalProps {
   isOpen: boolean;
@@ -61,7 +70,7 @@ interface PersonnelArchiveModalProps {
   onOpenSaveModal: () => void;
 }
 
-export type ArchiveTab = 'person' | 'company' | 'compare' | 'backup';
+export type ArchiveTab = 'person' | 'departments' | 'company' | 'compare' | 'backup';
 
 export const PersonnelArchiveModal: React.FC<PersonnelArchiveModalProps> = ({
   isOpen,
@@ -80,6 +89,12 @@ export const PersonnelArchiveModal: React.FC<PersonnelArchiveModalProps> = ({
   const [yearFilter, setYearFilter] = useState('all');
   const [fitnessFilter, setFitnessFilter] = useState('all');
   const [typeFilter, setTypeFilter] = useState('all');
+
+  // Selected Department in Department View
+  const [selectedDeptView, setSelectedDeptView] = useState<string>('all');
+
+  // Full 6-page Dossier Inspection Modal state
+  const [inspectingRecord, setInspectingRecord] = useState<PersonnelArchiveRecord | null>(null);
 
   // Comparison State
   const [compareFirstId, setCompareFirstId] = useState<string>('');
@@ -111,6 +126,17 @@ export const PersonnelArchiveModal: React.FC<PersonnelArchiveModalProps> = ({
     if (!selectedPerson) return [];
     return getRecordsForPersonCode(records, selectedPerson.code);
   }, [records, selectedPerson]);
+
+  // Grouped by years for the active person
+  const personYearGroups = useMemo(() => {
+    if (!selectedPerson) return [];
+    return groupPersonRecordsByYears(records, selectedPerson.code);
+  }, [records, selectedPerson]);
+
+  // Grouped by department and years across company
+  const departmentGroups = useMemo(() => {
+    return groupRecordsByDepartmentAndYears(records, PERSONNEL_LIST);
+  }, [records]);
 
   // All company departments
   const departments = useMemo(() => {
@@ -357,6 +383,21 @@ export const PersonnelArchiveModal: React.FC<PersonnelArchiveModalProps> = ({
             </button>
 
             <button
+              onClick={() => setActiveTab('departments')}
+              className={`flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-bold transition-all cursor-pointer ${
+                activeTab === 'departments'
+                  ? 'bg-white text-emerald-700 shadow-sm border border-slate-200'
+                  : 'text-slate-600 hover:text-slate-900 hover:bg-slate-200/70'
+              }`}
+            >
+              <Building2 className="w-4 h-4 text-emerald-600" />
+              <span>بایگانی به تفکیک واحدها و سنوات</span>
+              <span className="bg-emerald-100 text-emerald-800 text-[7.5pt] px-1.5 py-0.2 rounded-full font-mono">
+                {departmentGroups.length} واحد
+              </span>
+            </button>
+
+            <button
               onClick={() => setActiveTab('company')}
               className={`flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-bold transition-all cursor-pointer ${
                 activeTab === 'company'
@@ -499,166 +540,407 @@ export const PersonnelArchiveModal: React.FC<PersonnelArchiveModalProps> = ({
                   </button>
                 </div>
               ) : (
-                <div className="space-y-3">
-                  {personRecords.map((record, index) => {
-                    const isCurrentlyActive = activeRecordId === record.id;
-                    const fitness = record.summary.fitnessStatus;
-                    const fitnessBadgeClass =
-                      fitness === 'fit'
-                        ? 'bg-emerald-100 text-emerald-800 border-emerald-300'
-                        : fitness === 'conditional'
-                        ? 'bg-amber-100 text-amber-800 border-amber-300'
-                        : fitness === 'unfit'
-                        ? 'bg-rose-100 text-rose-800 border-rose-300'
-                        : 'bg-blue-100 text-blue-800 border-blue-300';
-
-                    const fitnessLabel =
-                      fitness === 'fit'
-                        ? 'تناسب بلامانع'
-                        : fitness === 'conditional'
-                        ? 'تناسب مشروط'
-                        : fitness === 'unfit'
-                        ? 'عدم تناسب'
-                        : 'ارجاع به تخصصی';
-
-                    return (
-                      <div
-                        key={record.id}
-                        className={`bg-white rounded-2xl border transition-all p-4 shadow-sm hover:shadow-md ${
-                          isCurrentlyActive
-                            ? 'border-blue-500 ring-2 ring-blue-100'
-                            : 'border-slate-200'
-                        }`}
-                      >
-                        <div className="flex items-start justify-between flex-wrap gap-3">
-                          {/* Left: Info & Details */}
-                          <div className="space-y-2">
-                            <div className="flex items-center gap-2.5 flex-wrap">
-                              <span className="w-6 h-6 rounded-full bg-slate-100 text-slate-700 text-xs font-bold flex items-center justify-center font-mono">
-                                {index + 1}
-                              </span>
-                              <h4 className="font-extrabold text-[11pt] text-slate-900">
-                                {record.recordTitle}
-                              </h4>
-                              {isCurrentlyActive && (
-                                <span className="bg-blue-600 text-white text-[7.5pt] font-bold px-2 py-0.5 rounded-full shadow-xs">
-                                  در حال ویرایش روی میزکار
-                                </span>
-                              )}
-                              <span
-                                className={`text-[7.8pt] font-bold px-2.5 py-0.5 rounded-full border ${fitnessBadgeClass}`}
-                              >
-                                {fitnessLabel}
-                              </span>
-                              <span className="text-[7.5pt] bg-slate-100 text-slate-600 px-2 py-0.5 rounded border border-slate-200 font-medium">
-                                {record.examType === 'initial'
-                                  ? 'بدو استخدام'
-                                  : record.examType === 'periodic'
-                                  ? 'دوره‌ای'
-                                  : 'اختصاصی'}
-                              </span>
-                            </div>
-
-                            {/* Date, Doctor & Vitals Summary */}
-                            <div className="flex items-center gap-4 text-[8.2pt] text-slate-600 flex-wrap">
-                              <span className="flex items-center gap-1 font-mono">
-                                <Calendar className="w-3.5 h-3.5 text-blue-600" />
-                                تاریخ معاینه: <strong className="text-slate-800">{record.examDate}</strong>
-                              </span>
-                              <span className="flex items-center gap-1">
-                                <HeartPulse className="w-3.5 h-3.5 text-rose-500" />
-                                فشار خون: <strong className="font-mono text-slate-800">{record.summary.bloodPressure}</strong>
-                              </span>
-                              <span className="flex items-center gap-1">
-                                <Activity className="w-3.5 h-3.5 text-emerald-600" />
-                                شاخص BMI: <strong className="font-mono text-slate-800">{record.summary.bmi}</strong>
-                              </span>
-                              <span className="flex items-center gap-1">
-                                <Ear className="w-3.5 h-3.5 text-indigo-500" />
-                                شنوایی: <strong className="text-slate-800">{record.summary.hearingStatus.label}</strong>
-                              </span>
-                            </div>
-
-                            {/* Medical Summary text */}
-                            {record.summary.fitnessSummaryText && (
-                              <div className="text-[8pt] text-slate-600 bg-slate-50 p-2 rounded-lg border border-slate-200/60 max-w-3xl leading-relaxed">
-                                <strong>خلاصه نظریه طب کار:</strong> {record.summary.fitnessSummaryText}
-                              </div>
-                            )}
-
-                            {record.notes && (
-                              <div className="text-[7.8pt] text-slate-500 italic pr-1">
-                                یادداشت آرشیو: {record.notes}
-                              </div>
-                            )}
-                          </div>
-
-                          {/* Right: Actions */}
-                          <div className="flex items-center gap-2 flex-wrap sm:flex-nowrap">
-                            <button
-                              onClick={() => {
-                                onLoadRecord(record);
-                                onClose();
-                              }}
-                              className={`flex items-center gap-1 px-3 py-1.5 rounded-xl text-xs font-bold transition-all cursor-pointer ${
-                                isCurrentlyActive
-                                  ? 'bg-slate-100 text-slate-500 border border-slate-200'
-                                  : 'bg-blue-600 hover:bg-blue-700 text-white shadow-sm hover:shadow'
-                              }`}
-                              title="بارگذاری تمام ۵ صفحه این پرونده در میزکار جهت ویرایش و چاپ"
-                            >
-                              <ExternalLink className="w-3.5 h-3.5" />
-                              <span>{isCurrentlyActive ? 'بارگذاری مجدد' : 'بارگذاری در فرم'}</span>
-                            </button>
-
-                            <button
-                              onClick={() => setPreviewRecord(record)}
-                              className="flex items-center gap-1 px-2.5 py-1.5 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-xl text-xs font-semibold transition-colors border border-slate-200 cursor-pointer"
-                              title="مشاهده سریع خلاصه پرونده"
-                            >
-                              <Eye className="w-3.5 h-3.5 text-slate-600" />
-                              <span className="hidden sm:inline">مشاهده سریع</span>
-                            </button>
-
-                            <button
-                              onClick={() => onPrintRecord(record)}
-                              className="flex items-center gap-1 px-2.5 py-1.5 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-xl text-xs font-semibold transition-colors border border-slate-200 cursor-pointer"
-                              title="چاپ مستقیم این پرونده بایگانی‌شده"
-                            >
-                              <Printer className="w-3.5 h-3.5 text-blue-600" />
-                              <span className="hidden sm:inline">چاپ</span>
-                            </button>
-
-                            <button
-                              onClick={() => handleStartDuplicate(record)}
-                              className="p-1.5 text-slate-500 hover:text-slate-800 hover:bg-slate-100 rounded-lg transition-colors cursor-pointer"
-                              title="تکثیر و ثبت پرونده نوبت جدید بر اساس این نسخه"
-                            >
-                              <Copy className="w-4 h-4" />
-                            </button>
-
-                            <button
-                              onClick={() => handleStartEdit(record)}
-                              className="p-1.5 text-slate-500 hover:text-slate-800 hover:bg-slate-100 rounded-lg transition-colors cursor-pointer"
-                              title="ویرایش عنوان یا یادداشت سابقه"
-                            >
-                              <Edit3 className="w-4 h-4" />
-                            </button>
-
-                            <button
-                              onClick={() => handleDelete(record)}
-                              className="p-1.5 text-rose-500 hover:text-rose-700 hover:bg-rose-50 rounded-lg transition-colors cursor-pointer"
-                              title="حذف از آرشیو"
-                            >
-                              <Trash2 className="w-4 h-4" />
-                            </button>
-                          </div>
-                        </div>
+                <div className="space-y-4">
+                  {personYearGroups.map((yearGroup) => (
+                    <div key={yearGroup.year} className="space-y-2.5">
+                      <div className="flex items-center gap-2 px-1">
+                        <span className="bg-gradient-to-r from-blue-700 to-indigo-800 text-white text-xs font-black px-3 py-1 rounded-lg shadow-xs flex items-center gap-1.5">
+                          <Calendar className="w-3.5 h-3.5 text-blue-200" />
+                          سنوات سال {yearGroup.year}
+                        </span>
+                        <span className="text-[7.5pt] text-slate-500 font-medium">
+                          ({yearGroup.records.length} پرونده جامع ثبت‌شده در این سال)
+                        </span>
+                        <div className="flex-1 h-px bg-slate-200 mr-2" />
                       </div>
-                    );
-                  })}
+
+                      {yearGroup.records.map((record, index) => {
+                        const isCurrentlyActive = activeRecordId === record.id;
+                        const fitness = record.summary.fitnessStatus;
+                        const fitnessBadgeClass =
+                          fitness === 'fit'
+                            ? 'bg-emerald-100 text-emerald-800 border-emerald-300'
+                            : fitness === 'conditional'
+                            ? 'bg-amber-100 text-amber-800 border-amber-300'
+                            : fitness === 'unfit'
+                            ? 'bg-rose-100 text-rose-800 border-rose-300'
+                            : 'bg-blue-100 text-blue-800 border-blue-300';
+
+                        const fitnessLabel =
+                          fitness === 'fit'
+                            ? 'تناسب بلامانع'
+                            : fitness === 'conditional'
+                            ? 'تناسب مشروط'
+                            : fitness === 'unfit'
+                            ? 'عدم تناسب'
+                            : 'ارجاع به تخصصی';
+
+                        return (
+                          <div
+                            key={record.id}
+                            className={`bg-white rounded-2xl border transition-all p-4 shadow-sm hover:shadow-md ${
+                              isCurrentlyActive
+                                ? 'border-blue-500 ring-2 ring-blue-100'
+                                : 'border-slate-200'
+                            }`}
+                          >
+                            <div className="flex items-start justify-between flex-wrap gap-3">
+                              {/* Left: Info & Details */}
+                              <div className="space-y-2 flex-1 min-w-[280px]">
+                                <div className="flex items-center gap-2.5 flex-wrap">
+                                  <span className="w-6 h-6 rounded-full bg-slate-100 text-slate-700 text-xs font-bold flex items-center justify-center font-mono">
+                                    {index + 1}
+                                  </span>
+                                  <h4 className="font-extrabold text-[11pt] text-slate-900">
+                                    {record.recordTitle}
+                                  </h4>
+                                  {isCurrentlyActive && (
+                                    <span className="bg-blue-600 text-white text-[7.5pt] font-bold px-2 py-0.5 rounded-full shadow-xs">
+                                      در حال ویرایش روی میزکار
+                                    </span>
+                                  )}
+                                  <span
+                                    className={`text-[7.8pt] font-bold px-2.5 py-0.5 rounded-full border ${fitnessBadgeClass}`}
+                                  >
+                                    {fitnessLabel}
+                                  </span>
+                                  <span className="text-[7.5pt] bg-slate-100 text-slate-600 px-2 py-0.5 rounded border border-slate-200 font-medium">
+                                    {record.examType === 'initial'
+                                      ? 'بدو استخدام'
+                                      : record.examType === 'periodic'
+                                      ? 'دوره‌ای'
+                                      : 'اختصاصی'}
+                                  </span>
+                                </div>
+
+                                {/* Date, Doctor & Vitals Summary */}
+                                <div className="flex items-center gap-4 text-[8.2pt] text-slate-600 flex-wrap">
+                                  <span className="flex items-center gap-1 font-mono">
+                                    <Calendar className="w-3.5 h-3.5 text-blue-600" />
+                                    تاریخ معاینه: <strong className="text-slate-800">{record.examDate}</strong>
+                                  </span>
+                                  <span className="flex items-center gap-1">
+                                    <HeartPulse className="w-3.5 h-3.5 text-rose-500" />
+                                    فشار خون: <strong className="font-mono text-slate-800">{record.summary.bloodPressure}</strong>
+                                  </span>
+                                  <span className="flex items-center gap-1">
+                                    <Activity className="w-3.5 h-3.5 text-emerald-600" />
+                                    شاخص BMI: <strong className="font-mono text-slate-800">{record.summary.bmi}</strong>
+                                  </span>
+                                  <span className="flex items-center gap-1">
+                                    <Ear className="w-3.5 h-3.5 text-indigo-500" />
+                                    شنوایی: <strong className="text-slate-800">{record.summary.hearingStatus.label}</strong>
+                                  </span>
+                                </div>
+
+                                {/* 6-Page Unified Dossier Status Badges */}
+                                <div className="bg-slate-50 border border-slate-200/80 rounded-xl p-2.5 space-y-1.5">
+                                  <div className="text-[7.5pt] font-bold text-slate-700 flex items-center justify-between">
+                                    <span className="flex items-center gap-1">
+                                      <FileText className="w-3 h-3 text-blue-600" />
+                                      ساختار یکپارچه پرونده ۶ صفحه‌ای (A4 رسمی مصوب وزارت بهداشت):
+                                    </span>
+                                    <span className="text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded text-[7pt] border border-emerald-200">
+                                      تجمیع‌شده در یک پرونده واحد
+                                    </span>
+                                  </div>
+                                  <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-6 gap-1 text-[7.5pt]">
+                                    <div className="bg-white px-2 py-1 rounded border border-slate-200 flex items-center gap-1 text-slate-700">
+                                      <Check className="w-3 h-3 text-emerald-600 flex-shrink-0" />
+                                      <span className="truncate">۱. مشخصات و شغل</span>
+                                    </div>
+                                    <div className="bg-white px-2 py-1 rounded border border-slate-200 flex items-center gap-1 text-slate-700">
+                                      <Check className="w-3 h-3 text-emerald-600 flex-shrink-0" />
+                                      <span className="truncate">۲. ادیومتری</span>
+                                    </div>
+                                    <div className="bg-white px-2 py-1 rounded border border-slate-200 flex items-center gap-1 text-slate-700">
+                                      <Check className="w-3 h-3 text-emerald-600 flex-shrink-0" />
+                                      <span className="truncate">۳. سوابق پزشکی</span>
+                                    </div>
+                                    <div className="bg-white px-2 py-1 rounded border border-slate-200 flex items-center gap-1 text-slate-700">
+                                      <Check className="w-3 h-3 text-emerald-600 flex-shrink-0" />
+                                      <span className="truncate">۴. معاینات بالینی</span>
+                                    </div>
+                                    <div className="bg-white px-2 py-1 rounded border border-slate-200 flex items-center gap-1 text-slate-700">
+                                      <Check className="w-3 h-3 text-emerald-600 flex-shrink-0" />
+                                      <span className="truncate">۵. آزمایشات و پاراکلینیک</span>
+                                    </div>
+                                    <div className="bg-white px-2 py-1 rounded border border-slate-200 flex items-center gap-1 text-slate-700">
+                                      <Check className="w-3 h-3 text-emerald-600 flex-shrink-0" />
+                                      <span className="truncate">۶. نظریه نهایی</span>
+                                    </div>
+                                  </div>
+                                </div>
+
+                                {/* Medical Summary text */}
+                                {record.summary.fitnessSummaryText && (
+                                  <div className="text-[8pt] text-slate-600 bg-slate-50 p-2 rounded-lg border border-slate-200/60 max-w-3xl leading-relaxed">
+                                    <strong>خلاصه نظریه طب کار:</strong> {record.summary.fitnessSummaryText}
+                                  </div>
+                                )}
+
+                                {record.notes && (
+                                  <div className="text-[7.8pt] text-slate-500 italic pr-1">
+                                    یادداشت آرشیو: {record.notes}
+                                  </div>
+                                )}
+                              </div>
+
+                              {/* Right: Actions */}
+                              <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2 flex-shrink-0">
+                                <button
+                                  onClick={() => setInspectingRecord(record)}
+                                  className="flex items-center justify-center gap-1.5 px-3.5 py-2 bg-blue-600 hover:bg-blue-700 text-white rounded-xl text-xs font-bold shadow-md hover:shadow-lg transition-all cursor-pointer"
+                                  title="باز کردن و بررسی کامل پرونده ۶ صفحه‌ای به صورت A4 رسمی با تمام جزئیات ذخیره‌شده"
+                                >
+                                  <Eye className="w-4 h-4" />
+                                  <span>بررسی پرونده ۶ صفحه‌ای</span>
+                                </button>
+
+                                <button
+                                  onClick={() => {
+                                    onLoadRecord(record);
+                                    onClose();
+                                  }}
+                                  className={`flex items-center justify-center gap-1 px-3 py-2 rounded-xl text-xs font-bold transition-all cursor-pointer ${
+                                    isCurrentlyActive
+                                      ? 'bg-slate-100 text-slate-500 border border-slate-200'
+                                      : 'bg-indigo-50 hover:bg-indigo-100 text-indigo-700 border border-indigo-200'
+                                  }`}
+                                  title="بارگذاری تمام ۶ صفحه این پرونده در میزکار جهت ویرایش"
+                                >
+                                  <ExternalLink className="w-3.5 h-3.5" />
+                                  <span>{isCurrentlyActive ? 'در حال ویرایش' : 'بارگذاری در فرم'}</span>
+                                </button>
+
+                                <button
+                                  onClick={() => onPrintRecord(record)}
+                                  className="flex items-center justify-center gap-1 px-3 py-2 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-xl text-xs font-semibold transition-colors border border-slate-200 cursor-pointer"
+                                  title="چاپ مستقیم این پرونده ۶ صفحه‌ای"
+                                >
+                                  <Printer className="w-3.5 h-3.5 text-blue-600" />
+                                  <span>چاپ</span>
+                                </button>
+
+                                <div className="flex items-center justify-end gap-1 pt-1 sm:pt-0">
+                                  <button
+                                    onClick={() => handleStartDuplicate(record)}
+                                    className="p-1.5 text-slate-500 hover:text-slate-800 hover:bg-slate-100 rounded-lg transition-colors cursor-pointer"
+                                    title="تکثیر و ثبت پرونده نوبت جدید بر اساس این نسخه"
+                                  >
+                                    <Copy className="w-4 h-4" />
+                                  </button>
+
+                                  <button
+                                    onClick={() => handleStartEdit(record)}
+                                    className="p-1.5 text-slate-500 hover:text-slate-800 hover:bg-slate-100 rounded-lg transition-colors cursor-pointer"
+                                    title="ویرایش عنوان یا یادداشت سابقه"
+                                  >
+                                    <Edit3 className="w-4 h-4" />
+                                  </button>
+
+                                  <button
+                                    onClick={() => handleDelete(record)}
+                                    className="p-1.5 text-rose-500 hover:text-rose-700 hover:bg-rose-50 rounded-lg transition-colors cursor-pointer"
+                                    title="حذف از آرشیو"
+                                  >
+                                    <Trash2 className="w-4 h-4" />
+                                  </button>
+                                </div>
+                              </div>
+                            </div>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  ))}
                 </div>
               )}
+            </div>
+          )}
+
+          {/* TAB 2: Department & Years Breakdown */}
+          {activeTab === 'departments' && (
+            <div className="space-y-4 max-w-6xl mx-auto">
+              {/* Header and Filter */}
+              <div className="bg-white p-4 rounded-2xl border border-slate-200 shadow-sm flex items-center justify-between flex-wrap gap-3">
+                <div>
+                  <h3 className="font-extrabold text-[11pt] text-slate-900 flex items-center gap-2">
+                    <Building2 className="w-5 h-5 text-emerald-600" />
+                    بایگانی پرونده‌های طب کار به تفکیک واحدهای سازمانی و سنوات
+                  </h3>
+                  <p className="text-[8.2pt] text-slate-500 mt-0.5">
+                    سازمان‌دهی شده بر اساس بخش‌های کارخانه و پرونده‌های یکپارچه ۶ صفحه‌ای هر شاغل در طول سال‌های فعالیت
+                  </p>
+                </div>
+
+                <div className="flex items-center gap-2">
+                  <select
+                    value={selectedDeptView}
+                    onChange={e => setSelectedDeptView(e.target.value)}
+                    className="bg-slate-50 border border-slate-300 rounded-xl px-3 py-2 text-xs text-slate-700 font-bold focus:outline-none focus:border-emerald-500 cursor-pointer"
+                  >
+                    <option value="all">تمامی واحدهای سازمانی ({departmentGroups.length} واحد)</option>
+                    {departmentGroups.map(d => (
+                      <option key={d.deptName} value={d.deptName}>
+                        {d.deptName} ({d.personnel.length} پرسنل • {d.totalRecords} پرونده)
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              </div>
+
+              {/* Departments List */}
+              <div className="space-y-4">
+                {departmentGroups
+                  .filter(d => selectedDeptView === 'all' || d.deptName === selectedDeptView)
+                  .map(dept => (
+                    <div
+                      key={dept.deptName}
+                      className="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden"
+                    >
+                      {/* Dept Header */}
+                      <div className="bg-gradient-to-r from-slate-50 via-slate-100/80 to-slate-50 px-5 py-3 border-b border-slate-200 flex items-center justify-between flex-wrap gap-2">
+                        <div className="flex items-center gap-2.5">
+                          <div className="w-8 h-8 rounded-lg bg-emerald-600 text-white flex items-center justify-center font-bold text-xs shadow-xs">
+                            <Building2 className="w-4 h-4" />
+                          </div>
+                          <div>
+                            <h4 className="font-black text-slate-900 text-[10.5pt]">
+                              واحد: {dept.deptName}
+                            </h4>
+                            <span className="text-[7.5pt] text-slate-500">
+                              {dept.personnel.length} نفر پرسنل شاغل در این بخش
+                            </span>
+                          </div>
+                        </div>
+
+                        <div className="flex items-center gap-2">
+                          <span className="text-[8pt] bg-emerald-50 text-emerald-800 border border-emerald-200 px-3 py-1 rounded-full font-bold">
+                            {dept.totalRecords} پرونده جامع ثبت‌شده
+                          </span>
+                        </div>
+                      </div>
+
+                      {/* Personnel in this Department */}
+                      <div className="p-4 divide-y divide-slate-100">
+                        {dept.personnel.map(personGroup => {
+                          const allDossiers = personGroup.years.flatMap(y => personGroup.recordsByYear[y] || []);
+                          return (
+                            <div key={personGroup.personCode} className="py-3.5 first:pt-0 last:pb-0">
+                              <div className="flex items-start justify-between flex-wrap gap-2 mb-2">
+                                <div className="flex items-center gap-2.5">
+                                  <div className="w-7 h-7 rounded-lg bg-blue-100 text-blue-800 flex items-center justify-center font-bold text-xs">
+                                    {personGroup.personName.charAt(0)}
+                                  </div>
+                                  <div>
+                                    <div className="flex items-center gap-2">
+                                      <strong className="text-slate-900 text-xs">
+                                        {personGroup.personName}
+                                      </strong>
+                                      <span className="text-[7.5pt] font-mono bg-slate-100 text-slate-600 px-1.5 py-0.2 rounded border border-slate-200">
+                                        کد: {personGroup.personCode}
+                                      </span>
+                                      <span className="text-[7.5pt] text-slate-500">
+                                        شغل: {personGroup.jobtitle}
+                                      </span>
+                                    </div>
+                                  </div>
+                                </div>
+
+                                <span className="text-[7.5pt] text-slate-400 font-medium">
+                                  سوابق سنوات: {personGroup.years.length} سال ({personGroup.totalRecords} پرونده)
+                                </span>
+                              </div>
+
+                              {/* Yearly Dossiers for this Person */}
+                              {allDossiers.length === 0 ? (
+                                <div className="text-[7.5pt] text-slate-400 mr-9 italic">
+                                  هنوز پرونده‌ای برای این شاغل در آرشیو ثبت نشده است.
+                                </div>
+                              ) : (
+                                <div className="grid grid-cols-1 md:grid-cols-2 gap-2.5 mr-9">
+                                  {allDossiers.map(dossier => {
+                                    const fitness = dossier.summary.fitnessStatus;
+                                    const fitnessBadgeClass =
+                                      fitness === 'fit'
+                                        ? 'bg-emerald-100 text-emerald-800 border-emerald-300'
+                                        : fitness === 'conditional'
+                                        ? 'bg-amber-100 text-amber-800 border-amber-300'
+                                        : fitness === 'unfit'
+                                        ? 'bg-rose-100 text-rose-800 border-rose-300'
+                                        : 'bg-blue-100 text-blue-800 border-blue-300';
+
+                                    const fitnessLabel =
+                                      fitness === 'fit'
+                                        ? 'بلامانع'
+                                        : fitness === 'conditional'
+                                        ? 'مشروط'
+                                        : fitness === 'unfit'
+                                        ? 'نامناسب'
+                                        : 'ارجاع';
+
+                                    return (
+                                      <div
+                                        key={dossier.id}
+                                        className="p-3 bg-slate-50 hover:bg-slate-100/80 rounded-xl border border-slate-200 transition-all flex items-center justify-between gap-2"
+                                      >
+                                        <div className="space-y-1 min-w-0">
+                                          <div className="flex items-center gap-1.5">
+                                            <span className="font-black text-slate-900 text-[8.5pt]">
+                                              پرونده جامع {dossier.examDate ? dossier.examDate.substring(0, 4) : '–'}
+                                            </span>
+                                            <span className={`text-[7pt] font-bold px-1.5 py-0.2 rounded-full border ${fitnessBadgeClass}`}>
+                                              {fitnessLabel}
+                                            </span>
+                                            <span className="text-[7pt] bg-white text-slate-600 px-1.5 py-0.2 rounded border border-slate-200 font-mono">
+                                              {dossier.examDate}
+                                            </span>
+                                          </div>
+                                          <div className="text-[7.5pt] text-slate-500 truncate">
+                                            فشار خون: {dossier.summary.bloodPressure} • شنوایی: {dossier.summary.hearingStatus.label}
+                                          </div>
+                                        </div>
+
+                                        <div className="flex items-center gap-1 flex-shrink-0">
+                                          <button
+                                            onClick={() => setInspectingRecord(dossier)}
+                                            className="flex items-center gap-1 px-2.5 py-1.5 bg-blue-600 hover:bg-blue-700 text-white rounded-lg text-[7.5pt] font-bold shadow-xs transition-colors cursor-pointer"
+                                            title="بررسی پرونده کامل ۶ صفحه‌ای"
+                                          >
+                                            <Eye className="w-3.5 h-3.5" />
+                                            <span>بررسی ۶ صفحه</span>
+                                          </button>
+                                          <button
+                                            onClick={() => {
+                                              onLoadRecord(dossier);
+                                              onClose();
+                                            }}
+                                            className="p-1.5 text-blue-600 hover:text-blue-800 hover:bg-blue-100 rounded-lg transition-colors cursor-pointer"
+                                            title="بارگذاری در میزکار"
+                                          >
+                                            <ExternalLink className="w-3.5 h-3.5" />
+                                          </button>
+                                          <button
+                                            onClick={() => onPrintRecord(dossier)}
+                                            className="p-1.5 text-slate-600 hover:text-slate-900 hover:bg-slate-200 rounded-lg transition-colors cursor-pointer"
+                                            title="چاپ پرونده"
+                                          >
+                                            <Printer className="w-3.5 h-3.5" />
+                                          </button>
+                                        </div>
+                                      </div>
+                                    );
+                                  })}
+                                </div>
+                              )}
+                            </div>
+                          );
+                        })}
+                      </div>
+                    </div>
+                  ))}
+              </div>
             </div>
           )}
 
@@ -906,25 +1188,25 @@ export const PersonnelArchiveModal: React.FC<PersonnelArchiveModalProps> = ({
                               <td className="py-2 px-3 text-center">
                                 <div className="flex items-center justify-center gap-1">
                                   <button
+                                    onClick={() => setInspectingRecord(r)}
+                                    className="p-1.5 text-blue-600 hover:text-blue-800 hover:bg-blue-100 rounded-lg transition-colors cursor-pointer"
+                                    title="بررسی کامل پرونده ۶ صفحه‌ای"
+                                  >
+                                    <Eye className="w-3.5 h-3.5" />
+                                  </button>
+                                  <button
                                     onClick={() => {
                                       onLoadRecord(r);
                                       onClose();
                                     }}
-                                    className="p-1.5 text-blue-600 hover:text-blue-800 hover:bg-blue-100 rounded-lg transition-colors cursor-pointer"
+                                    className="p-1.5 text-indigo-600 hover:text-indigo-800 hover:bg-indigo-100 rounded-lg transition-colors cursor-pointer"
                                     title="بارگذاری در میزکار"
                                   >
                                     <ExternalLink className="w-3.5 h-3.5" />
                                   </button>
                                   <button
-                                    onClick={() => setPreviewRecord(r)}
-                                    className="p-1.5 text-slate-600 hover:text-slate-900 hover:bg-slate-200 rounded-lg transition-colors cursor-pointer"
-                                    title="مشاهده سریع خلاصه پرونده"
-                                  >
-                                    <Eye className="w-3.5 h-3.5" />
-                                  </button>
-                                  <button
                                     onClick={() => onPrintRecord(r)}
-                                    className="p-1.5 text-indigo-600 hover:text-indigo-800 hover:bg-indigo-100 rounded-lg transition-colors cursor-pointer"
+                                    className="p-1.5 text-slate-600 hover:text-slate-900 hover:bg-slate-200 rounded-lg transition-colors cursor-pointer"
                                     title="چاپ پرونده"
                                   >
                                     <Printer className="w-3.5 h-3.5" />
@@ -1463,6 +1745,21 @@ export const PersonnelArchiveModal: React.FC<PersonnelArchiveModalProps> = ({
             </div>
           </div>
         )}
+
+        {/* Dossier Viewer Modal (Full 6-Page Interactive Inspection) */}
+        <DossierViewerModal
+          isOpen={!!inspectingRecord}
+          record={inspectingRecord}
+          onClose={() => setInspectingRecord(null)}
+          onLoadIntoWorkspace={record => {
+            onLoadRecord(record);
+            setInspectingRecord(null);
+            onClose();
+          }}
+          onPrint={record => {
+            onPrintRecord(record);
+          }}
+        />
       </div>
     </div>
   );

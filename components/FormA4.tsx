@@ -344,16 +344,16 @@ export const FormA4: React.FC<FormA4Props> = ({ data, onChange, isPrintPreview =
             </div>
           </div>
 
-          {/* Line 2: سال تولد و کد ملی (پشت سرهم و بدون فاصله اضافه) */}
+          {/* Line 2: تاریخ تولد و کد ملی (پشت سرهم و بدون فاصله اضافه) */}
           <div className="flex items-center gap-x-8 flex-wrap gap-y-1">
             <div className="flex items-center">
-              <span className="font-bold whitespace-nowrap ml-1.5">سال تولد:</span>
+              <span className="font-bold whitespace-nowrap ml-1.5">تاریخ تولد:</span>
               <input
                 type="text"
                 value={data.birthYear}
                 onChange={e => updateField('birthYear', e.target.value)}
-                placeholder=""
-                className="w-20 text-center bg-transparent border-b border-dotted border-black/70 px-1 outline-none text-[8pt]"
+                placeholder="روز/ماه/سال"
+                className="w-28 text-center bg-transparent border-b border-dotted border-black/70 px-1 font-mono outline-none text-[8pt]"
               />
             </div>
 
@@ -487,7 +487,7 @@ export const FormA4: React.FC<FormA4Props> = ({ data, onChange, isPrintPreview =
                     value={data.curJobEndDate}
                     onChange={e => updateField('curJobEndDate', e.target.value)}
                     className="p-1 text-center bg-transparent outline-none text-[7.5pt]"
-                    placeholder="تاکنون"
+                    placeholder="تا تاریخ"
                   />
                 </div>
               </td>
@@ -530,13 +530,27 @@ export const FormA4: React.FC<FormA4Props> = ({ data, onChange, isPrintPreview =
                     value={data.prvJobStartDate}
                     onChange={e => updateField('prvJobStartDate', e.target.value)}
                     className="border-l border-black p-1 text-center bg-transparent border-none outline-none text-[7.5pt]"
+                    placeholder="از تاریخ"
                   />
-                  <input
-                    type="text"
-                    value={data.prvJobEndDate}
-                    onChange={e => updateField('prvJobEndDate', e.target.value)}
-                    className="p-1 text-center bg-transparent border-none outline-none text-[7.5pt]"
-                  />
+                  <div className="relative flex items-center h-full">
+                    <input
+                      type="text"
+                      value={data.prvJobEndDate}
+                      onChange={e => updateField('prvJobEndDate', e.target.value)}
+                      className="w-full p-1 text-center bg-transparent border-none outline-none text-[7.5pt]"
+                      placeholder="تاکنون / تاریخ"
+                    />
+                    {!isPrintPreview && data.prvJobEndDate !== 'تاکنون' && (
+                      <button
+                        type="button"
+                        onClick={() => updateField('prvJobEndDate', 'تاکنون')}
+                        className="absolute left-0.5 text-[6.5pt] bg-blue-100 hover:bg-blue-200 text-blue-800 px-1 py-0.5 rounded leading-none no-print cursor-pointer"
+                        title="تنظیم به «تاکنون» برای شغل قبلی"
+                      >
+                        تاکنون
+                      </button>
+                    )}
+                  </div>
                 </div>
               </td>
               <td className="p-1">

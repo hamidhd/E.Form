@@ -13,7 +13,7 @@ import {
   RefreshCw,
 } from 'lucide-react';
 import { FormDataState } from './FormA4';
-import { PersonnelArchiveRecord } from '@/lib/archiveStore';
+import { PersonnelArchiveRecord, findExistingRecordForPersonAndYear } from '@/lib/archiveStore';
 import { getTodayShamsiDate } from '@/lib/dateUtils';
 
 interface SaveToArchiveModalProps {
@@ -21,6 +21,7 @@ interface SaveToArchiveModalProps {
   onClose: () => void;
   formData: FormDataState;
   activeRecord: PersonnelArchiveRecord | null;
+  allRecords?: PersonnelArchiveRecord[];
   onSave: (options: {
     recordTitle: string;
     examDate: string;
@@ -28,6 +29,7 @@ interface SaveToArchiveModalProps {
     periodicTurn: string;
     notes: string;
     isUpdateExisting: boolean;
+    targetRecordId?: string;
   }) => void;
 }
 
@@ -35,14 +37,22 @@ const SaveToArchiveDialog: React.FC<Omit<SaveToArchiveModalProps, 'isOpen'>> = (
   onClose,
   formData,
   activeRecord,
+  allRecords = [],
   onSave,
 }) => {
   const today = getTodayShamsiDate();
   const currentExamDate = formData.examDate || today;
   const currentYear = currentExamDate.substring(0, 4) || '۱۴۰۴';
+  const personCode = formData.employeeId || formData.fileNumber || '';
+
+  // بررسی پرونده موجود برای این شاغل در سال جاری جهت جلوگیری از ایجاد ۶ پرونده مختلف
+  const matchedExistingRecord =
+    activeRecord ||
+    findExistingRecordForPersonAndYear(allRecords, personCode, currentYear, formData.examType || 'periodic') ||
+    null;
 
   const [recordTitle, setRecordTitle] = useState(() => {
-    if (activeRecord) return activeRecord.recordTitle;
+    if (matchedExistingRecord) return matchedExistingRecord.recordTitle;
     return formData.examType === 'initial'
       ? `معاینات بدو استخدام (${currentYear})`
       : `معاینات دوره‌ای سال ${currentYear}`;
@@ -51,8 +61,8 @@ const SaveToArchiveDialog: React.FC<Omit<SaveToArchiveModalProps, 'isOpen'>> = (
   const [examDate, setExamDate] = useState(() => currentExamDate);
   const [examType, setExamType] = useState<'initial' | 'periodic' | 'special'>(() => formData.examType || 'periodic');
   const [periodicTurn, setPeriodicTurn] = useState(() => formData.periodicTurn || '');
-  const [notes, setNotes] = useState(() => activeRecord?.notes || '');
-  const [saveMode, setSaveMode] = useState<'update' | 'new'>(() => (activeRecord ? 'update' : 'new'));
+  const [notes, setNotes] = useState(() => matchedExistingRecord?.notes || '');
+  const [saveMode, setSaveMode] = useState<'update' | 'new'>(() => (matchedExistingRecord ? 'update' : 'new'));
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
@@ -64,7 +74,8 @@ const SaveToArchiveDialog: React.FC<Omit<SaveToArchiveModalProps, 'isOpen'>> = (
       examType,
       periodicTurn: periodicTurn.trim(),
       notes: notes.trim(),
-      isUpdateExisting: saveMode === 'update' && !!activeRecord,
+      isUpdateExisting: saveMode === 'update' && !!matchedExistingRecord,
+      targetRecordId: saveMode === 'update' && matchedExistingRecord ? matchedExistingRecord.id : undefined,
     });
     onClose();
   };
@@ -120,40 +131,53 @@ const SaveToArchiveDialog: React.FC<Omit<SaveToArchiveModalProps, 'isOpen'>> = (
 
         {/* Form Body */}
         <form onSubmit={handleSubmit} className="p-5 space-y-4 text-[8.8pt]">
-          {/* Mode Switcher (if existing active record exists) */}
-          {activeRecord && (
+          {/* 6-Page Unified Dossier Notice Banner */}
+          <div className="bg-blue-50 border border-blue-200 rounded-xl p-3 text-[8pt] text-blue-900 space-y-1">
+            <div className="font-extrabold flex items-center gap-1.5 text-blue-950">
+              <CheckCircle2 className="w-4 h-4 text-blue-600 flex-shrink-0" />
+              <span>بایگانی یکپارچه پرونده جامع ۶ صفحه‌ای سلامت شغلی:</span>
+            </div>
+            <p className="text-blue-800 leading-relaxed pr-5">
+              با ذخیره‌سازی، تمامی بخش‌های معاینات (شغلی، شنوایی و ادیوگرام، سوابق، معاینات بالینی، آزمایشات و پاراکلینیک، و نظریه نهایی) به صورت <strong>یک پرونده واحد ۶ صفحه‌ای</strong> برای این سال بایگانی می‌شود و هیچ‌گاه چند پرونده تکه‌تکه ایجاد نخواهد شد.
+            </p>
+          </div>
+
+          {/* Mode Switcher (if existing record exists for this person/year) */}
+          {matchedExistingRecord && (
             <div className="bg-amber-50 border border-amber-200 rounded-xl p-3 space-y-2">
               <div className="text-[8.2pt] text-amber-900 font-bold flex items-center gap-1.5">
                 <AlertCircle className="w-4 h-4 text-amber-600 flex-shrink-0" />
-                <span>این پرونده در حال حاضر با عنوان زیر در آرشیو ثبت است:</span>
+                <span>پرونده سال {currentYear} برای این شاغل در آرشیو ثبت است:</span>
               </div>
               <div className="text-[8.5pt] font-semibold text-slate-800 pr-5">
-                «{activeRecord.recordTitle}» ({activeRecord.examDate})
+                «{matchedExistingRecord.recordTitle}» ({matchedExistingRecord.examDate})
               </div>
               <div className="grid grid-cols-2 gap-2 pt-1">
                 <button
                   type="button"
                   onClick={() => setSaveMode('update')}
-                  className={`flex items-center justify-center gap-1.5 py-1.5 px-2.5 rounded-lg text-xs font-bold transition-all border ${
+                  className={`flex items-center justify-center gap-1.5 py-1.5 px-2.5 rounded-lg text-xs font-bold transition-all border cursor-pointer ${
                     saveMode === 'update'
                       ? 'bg-blue-600 text-white border-blue-600 shadow-sm'
                       : 'bg-white text-slate-700 border-slate-300 hover:bg-slate-50'
                   }`}
+                  title="به‌روزرسانی همین پرونده و جلوگیری از ایجاد پرونده‌های متعدد برای این سال"
                 >
                   <RefreshCw className="w-3.5 h-3.5" />
-                  به‌روزرسانی همین پرونده
+                  به‌روزرسانی پرونده موجود (توصیه‌شده)
                 </button>
                 <button
                   type="button"
                   onClick={() => setSaveMode('new')}
-                  className={`flex items-center justify-center gap-1.5 py-1.5 px-2.5 rounded-lg text-xs font-bold transition-all border ${
+                  className={`flex items-center justify-center gap-1.5 py-1.5 px-2.5 rounded-lg text-xs font-bold transition-all border cursor-pointer ${
                     saveMode === 'new'
                       ? 'bg-emerald-600 text-white border-emerald-600 shadow-sm'
                       : 'bg-white text-slate-700 border-slate-300 hover:bg-slate-50'
                   }`}
+                  title="ثبت به عنوان یک نوبت مجزا"
                 >
                   <PlusCircle className="w-3.5 h-3.5" />
-                  ثبت پرونده جدید مجزا
+                  ثبت پرونده نوبت جدید
                 </button>
               </div>
             </div>
