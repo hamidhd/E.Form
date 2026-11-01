@@ -3,7 +3,7 @@
 import React, { useState } from 'react';
 import { AudiogramChart, EarThresholds, Frequency, FREQUENCIES } from './AudiogramChart';
 import { getTodayShamsiDate } from '@/lib/dateUtils';
-import { RotateCcw, Sparkles, Volume2, Info, Check, Eraser } from 'lucide-react';
+import { RotateCcw, Sparkles, Volume2, Info, Check, Eraser, ArrowLeftRight, RefreshCw } from 'lucide-react';
 
 export interface AudiometryDataState {
   // Top Header Box
@@ -77,30 +77,30 @@ export const INITIAL_AUDIOMETRY_STATE: AudiometryDataState = {
   patientDate: getTodayShamsiDate(),
   patientFileNo: '',
 
-  // Blank initially - matches 65.JPG official blank form
-  rightAC: {},
-  rightBC: {},
-  leftAC: {},
-  leftBC: {},
+  // Standard baseline matching Page 5 Paraclinical Audiometry section
+  rightAC: { hz500: '15', hz1000: '15', hz2000: '20', hz3000: '20', hz4000: '25', hz6000: '20', hz8000: '15' },
+  rightBC: { hz500: '15', hz1000: '15', hz2000: '20', hz3000: '20', hz4000: '20', hz6000: '20', hz8000: '15' },
+  leftAC: { hz500: '15', hz1000: '15', hz2000: '15', hz3000: '20', hz4000: '20', hz6000: '20', hz8000: '15' },
+  leftBC: { hz500: '15', hz1000: '15', hz2000: '15', hz3000: '20', hz4000: '20', hz6000: '20', hz8000: '15' },
 
-  satRight: '',
-  satLeft: '',
-  srtRight: '',
+  satRight: '15',
+  satLeft: '15',
+  srtRight: '15',
   srtLeftMask: '',
-  srtLeft: '',
+  srtLeft: '15',
   srtRightMask: '',
-  sdsRightScore: '',
-  sdsRightHL: '',
+  sdsRightScore: '100%',
+  sdsRightHL: '55',
   sdsRightSL: '',
   sdsRightLeftMask: '',
-  sdsLeftScore: '',
-  sdsLeftHL: '',
+  sdsLeftScore: '100%',
+  sdsLeftHL: '55',
   sdsLeftSL: '',
   sdsLeftRightMask: '',
   uclRight: '',
   uclLeft: '',
 
-  reportNotes: '',
+  reportNotes: 'شنوایی در هر دو گوش در محدوده هنجار (Normal Hearing) ارزیابی شد.',
 
   audioExamDate: getTodayShamsiDate(),
   testerName: 'حمید رفیعیان',
@@ -133,6 +133,9 @@ interface AudiometryFormA4Props {
   data?: AudiometryDataState;
   onChange?: (updater: (prev: AudiometryDataState) => AudiometryDataState) => void;
   isPrintPreview?: boolean;
+  isAutoSyncEnabled?: boolean;
+  onToggleAutoSync?: () => void;
+  onSyncFromPage5?: () => void;
 }
 
 export const AudiometryFormA4: React.FC<AudiometryFormA4Props> = ({
@@ -140,6 +143,9 @@ export const AudiometryFormA4: React.FC<AudiometryFormA4Props> = ({
   data = INITIAL_AUDIOMETRY_STATE,
   onChange,
   isPrintPreview = false,
+  isAutoSyncEnabled = true,
+  onToggleAutoSync,
+  onSyncFromPage5,
 }) => {
   const audioData = data || INITIAL_AUDIOMETRY_STATE;
   const [showQuickPanel, setShowQuickPanel] = useState(false);
@@ -279,6 +285,32 @@ export const AudiometryFormA4: React.FC<AudiometryFormA4Props> = ({
             </div>
 
             <div className="flex items-center gap-1.5 flex-wrap">
+              {onToggleAutoSync && (
+                <button
+                  type="button"
+                  onClick={onToggleAutoSync}
+                  className={`px-2 py-1 rounded border font-bold flex items-center gap-1 transition-colors cursor-pointer ${
+                    isAutoSyncEnabled
+                      ? 'bg-emerald-50 hover:bg-emerald-100 text-emerald-800 border-emerald-300'
+                      : 'bg-slate-100 hover:bg-slate-200 text-slate-600 border-slate-300'
+                  }`}
+                  title="تغییر وضعیت همگام‌سازی خودکار با برگه پنجم بند ب (اودیومتری)"
+                >
+                  <ArrowLeftRight className="w-3.5 h-3.5 text-emerald-600" />
+                  <span>{isAutoSyncEnabled ? 'همگام‌سازی با برگه ۵: فعال' : 'همگام‌سازی با برگه ۵: غیرفعال'}</span>
+                </button>
+              )}
+              {onSyncFromPage5 && (
+                <button
+                  type="button"
+                  onClick={onSyncFromPage5}
+                  className="px-2 py-1 bg-blue-50 hover:bg-blue-100 text-blue-700 border border-blue-200 rounded font-medium flex items-center gap-1 transition-colors cursor-pointer"
+                  title="دریافت آخرین مقادیر اودیومتری ثبت‌شده در برگه ۵"
+                >
+                  <RefreshCw className="w-3.5 h-3.5 text-blue-600" />
+                  <span>دریافت از برگه ۵</span>
+                </button>
+              )}
               <button
                 type="button"
                 onClick={() => applyPreset('normal')}

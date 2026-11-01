@@ -459,7 +459,7 @@ export const INITIAL_PHYSICAL_EXAM_STATE: PhysicalExamState = {
     skin: { normal: true, notes: 'پوست سالم، فاقد اسکار، ضایعه، درماتیت یا اگزمای تماسی' },
   },
   generalDoctorNotes: 'معاینات بالینی در تمامی ارگان‌ها در محدوده طبیعی و فاقد یافته پاتولوژیک است.',
-  examinerName: 'دکتر حمید رفیعیان',
+  examinerName: 'دکتر محمد حقیقت',
   page4Exam: {
     organs: {
       respiratory: { symptoms: [], signs: [], notes: '', withoutSymptom: true, withoutSign: true, otherSymptom: '', otherSign: '' },
@@ -472,7 +472,7 @@ export const INITIAL_PHYSICAL_EXAM_STATE: PhysicalExamState = {
     },
     otherFindings: '',
     doctorInfo: {
-      doctorName: 'دکتر حمید رفیعیان',
+      doctorName: 'دکتر محمد حقیقت',
       medicalCouncilCode: '142850',
       examDate: '1403/07/20',
     },
@@ -541,7 +541,7 @@ export const INITIAL_PARACLINICAL_STATE: ParaclinicalAndFitnessState = {
     conditionalRestrictions: 'اشتغال بلامانع است. توصیه به رعایت بهداشت فردی و استفاده مستمر از وسایل حفاظت فردی تخصصی (گوشی و عینک حفاظتی).',
     recommendations: '۱. استفاده مستمر از گوشی حفاظتی در محیط با تراز صوت بالا\n۲. آموزش اصول صحیح ارگونومی و جابجایی بار\n۳. شرکت منظم در معاینات دوره‌ای سالیانه',
     nextExamDate: '۱ سال بعد',
-    doctorName: 'دکتر حمید رفیعیان',
+    doctorName: 'دکتر محمد حقیقت',
     medicalCouncilCode: '142850',
     examDate: '',
   },

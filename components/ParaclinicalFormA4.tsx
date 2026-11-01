@@ -7,7 +7,7 @@ import {
   Page5ParaclinicalState,
   Page5AudiometryFrequencies,
 } from '@/lib/occupationalExamTypes';
-import { Sparkles, RotateCcw } from 'lucide-react';
+import { Sparkles, RotateCcw, ArrowLeftRight, RefreshCw, Check } from 'lucide-react';
 
 interface PersonHeaderData {
   fullName: string;
@@ -28,6 +28,9 @@ interface ParaclinicalFormA4Props {
     updater: (prev: ParaclinicalAndFitnessState) => ParaclinicalAndFitnessState
   ) => void;
   isPrintPreview?: boolean;
+  isAutoSyncEnabled?: boolean;
+  onToggleAutoSync?: () => void;
+  onSyncFromPage2?: () => void;
 }
 
 export const ParaclinicalFormA4: React.FC<ParaclinicalFormA4Props> = ({
@@ -35,6 +38,9 @@ export const ParaclinicalFormA4: React.FC<ParaclinicalFormA4Props> = ({
   data: propData,
   onChange,
   isPrintPreview = false,
+  isAutoSyncEnabled = true,
+  onToggleAutoSync,
+  onSyncFromPage2,
 }) => {
   const page5: Page5ParaclinicalState =
     propData?.page5Data || INITIAL_PARACLINICAL_STATE.page5Data!;
@@ -1010,7 +1016,53 @@ export const ParaclinicalFormA4: React.FC<ParaclinicalFormA4Props> = ({
 
                 {/* ب) اودیومتری */}
                 <div>
-                  <div className="font-extrabold text-[8.5pt] mb-1 pr-1 text-slate-900">ب اودیومتری</div>
+                  <div className="font-extrabold text-[8.5pt] mb-1.5 pr-1 text-slate-900 flex items-center justify-between flex-wrap gap-1">
+                    <div className="flex items-center gap-2">
+                      <span>ب اودیومتری</span>
+                      {!isPrintPreview && (
+                        <span
+                          className={`inline-flex items-center gap-1 text-[7pt] px-2 py-0.5 rounded-full border transition-colors ${
+                            isAutoSyncEnabled
+                              ? 'bg-emerald-50 text-emerald-800 border-emerald-300'
+                              : 'bg-neutral-100 text-neutral-600 border-neutral-300'
+                          }`}
+                        >
+                          <span className={`w-1.5 h-1.5 rounded-full ${isAutoSyncEnabled ? 'bg-emerald-500 animate-pulse' : 'bg-neutral-400'}`}></span>
+                          {isAutoSyncEnabled ? 'همگام‌سازی خودکار با برگه ۲ فعال' : 'همگام‌سازی خودکار غیرفعال'}
+                        </span>
+                      )}
+                    </div>
+                    {!isPrintPreview && (
+                      <div className="flex items-center gap-1.5">
+                        {onToggleAutoSync && (
+                          <button
+                            type="button"
+                            onClick={onToggleAutoSync}
+                            className={`text-[7pt] px-2 py-0.5 rounded border flex items-center gap-1 transition-colors cursor-pointer ${
+                              isAutoSyncEnabled
+                                ? 'bg-emerald-100/70 hover:bg-emerald-200 text-emerald-900 border-emerald-400 font-bold'
+                                : 'bg-neutral-100 hover:bg-neutral-200 text-neutral-700 border-neutral-300'
+                            }`}
+                            title="تغییر وضعیت همگام‌سازی خودکار دوطرفه بین برگه دوم و برگه پنجم"
+                          >
+                            <ArrowLeftRight className="w-3 h-3 text-emerald-700" />
+                            <span>{isAutoSyncEnabled ? 'همگام‌سازی دوطرفه: روشن' : 'همگام‌سازی دوطرفه: خاموش'}</span>
+                          </button>
+                        )}
+                        {onSyncFromPage2 && (
+                          <button
+                            type="button"
+                            onClick={onSyncFromPage2}
+                            className="text-[7pt] px-2 py-0.5 rounded border bg-blue-50 hover:bg-blue-100 text-blue-700 border-blue-200 flex items-center gap-1 cursor-pointer font-medium"
+                            title="دریافت آخرین مقادیر اودیومتری ثبت‌شده در برگه ۲"
+                          >
+                            <RefreshCw className="w-3 h-3 text-blue-600" />
+                            <span>دریافت از برگه ۲</span>
+                          </button>
+                        )}
+                      </div>
+                    )}
+                  </div>
                   <table className="w-full border-collapse border border-black text-[8pt]">
                     <thead>
                       <tr className="bg-neutral-100 border-b border-black text-center font-bold">

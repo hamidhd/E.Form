@@ -527,13 +527,25 @@ export const FinalOpinionFormA4: React.FC<FinalOpinionFormA4Props> = ({
                   <span className="font-bold whitespace-nowrap">
                     مشخصات پزشک متخصص طب کار/سلامت شغلی ارائه دهنده نظر نهایی :
                   </span>
-                  <input
-                    type="text"
-                    value={data.doctorName || ''}
-                    onChange={e => updateField('doctorName', e.target.value)}
-                    placeholder="نام و نام خانوادگی پزشک متخصص..."
-                    className="flex-1 bg-transparent border-b border-dotted border-black/80 px-1 text-[8.2pt] outline-none font-bold"
-                  />
+                  <div className="flex-1 flex items-center gap-1">
+                    <input
+                      type="text"
+                      value={data.doctorName || ''}
+                      onChange={e => updateField('doctorName', e.target.value)}
+                      placeholder="دکتر محمد حقیقت"
+                      className="flex-1 bg-transparent border-b border-dotted border-black/80 px-1 text-[8.2pt] outline-none font-bold"
+                    />
+                    {!isPrintPreview && !data.doctorName && (
+                      <button
+                        type="button"
+                        onClick={() => updateField('doctorName', 'دکتر محمد حقیقت')}
+                        className="text-[7.2pt] text-blue-700 bg-blue-50 hover:bg-blue-100 border border-blue-200 px-1.5 py-0.5 rounded whitespace-nowrap"
+                        title="درج نام پزشک متخصص طب کار"
+                      >
+                        درج دکتر محمد حقیقت
+                      </button>
+                    )}
+                  </div>
                 </div>
 
                 <div className="flex items-center gap-4 flex-wrap">

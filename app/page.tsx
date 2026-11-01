@@ -23,6 +23,7 @@ import { Person, PERSONNEL_LIST } from '@/lib/personnelData';
 import { DEPARTMENT_HAZARD_MAP, HAZARD_LABELS } from '@/lib/hazardsData';
 import { getTodayShamsiDate } from '@/lib/dateUtils';
 import { PrintPreviewModal } from '@/components/PrintPreviewModal';
+import { syncAudiometryPage2ToPage5, syncAudiometryPage5ToPage2 } from '@/lib/audiometrySync';
 import {
   CheckCircle2,
   AlertCircle,
@@ -353,6 +354,22 @@ function createBlankFormData(): FormDataState {
           ...INITIAL_PARACLINICAL_STATE.page5Data!.labTests,
           examDate: today,
         },
+        audiometry: {
+          examDate: today,
+          rightEar: {
+            ac: { f500: '', f1000: '', f2000: '', f3000: '', f4000: '', f6000: '', f8000: '' },
+            bc: { f500: '', f1000: '', f2000: '', f3000: '', f4000: '', f6000: '', f8000: '' },
+            srt: '',
+            sds: '',
+          },
+          leftEar: {
+            ac: { f500: '', f1000: '', f2000: '', f3000: '', f4000: '', f6000: '', f8000: '' },
+            bc: { f500: '', f1000: '', f2000: '', f3000: '', f4000: '', f6000: '', f8000: '' },
+            srt: '',
+            sds: '',
+          },
+          interpretation: '',
+        },
       },
     },
     finalOpinion: {
@@ -399,6 +416,7 @@ export default function Page() {
   const [printModalData, setPrintModalData] = useState<PersonnelArchiveRecord | null>(null);
   const [showHelpModal, setShowHelpModal] = useState<boolean>(false);
   const [saveStatus, setSaveStatus] = useState<'saved' | 'saving' | 'idle'>('saved');
+  const [autoSyncAudiometry, setAutoSyncAudiometry] = useState<boolean>(true);
   const [isMounted, setIsMounted] = useState<boolean>(false);
 
   const showToast = (msg: string) => {
@@ -413,6 +431,11 @@ export default function Page() {
     // eslint-disable-next-line react-hooks/set-state-in-effect
     setIsMounted(true);
     try {
+      const storedAutoSync = localStorage.getItem('danial_steel_audiometry_autosync_v1');
+      if (storedAutoSync !== null) {
+        setAutoSyncAudiometry(storedAutoSync === 'true');
+      }
+
       const loadedCustom = getCustomPersonnel();
       setCustomPersonnel(loadedCustom);
       const combined = getAllPersonnel(loadedCustom);
@@ -504,11 +527,67 @@ export default function Page() {
     });
   };
 
+  const toggleAutoSyncAudiometry = () => {
+    setAutoSyncAudiometry(prev => {
+      const next = !prev;
+      try {
+        localStorage.setItem('danial_steel_audiometry_autosync_v1', String(next));
+      } catch (e) {
+        console.error(e);
+      }
+      showToast(
+        next
+          ? 'همگام‌سازی خودکار اودیومتری (برگه ۲ و برگه ۵ بند ب) فعال شد.'
+          : 'همگام‌سازی خودکار اودیومتری غیرفعال شد.'
+      );
+      return next;
+    });
+  };
+
+  const handleSyncFromPage2ToPage5 = () => {
+    handleFormChange(prev => {
+      const audio = prev.audiometry || INITIAL_AUDIOMETRY_STATE;
+      const syncedParaclinical = syncAudiometryPage2ToPage5(audio, prev.paraclinical);
+      return {
+        ...prev,
+        paraclinical: syncedParaclinical,
+      };
+    });
+    showToast('داده‌های اودیومتری برگه ۲ با موفقیت در بند ب برگه ۵ درج گردید.');
+  };
+
+  const handleSyncFromPage5ToPage2 = () => {
+    handleFormChange(prev => {
+      const p5Audio = prev.paraclinical?.page5Data?.audiometry;
+      if (!p5Audio) return prev;
+      const syncedAudio = syncAudiometryPage5ToPage2(p5Audio, prev.audiometry || INITIAL_AUDIOMETRY_STATE);
+      return {
+        ...prev,
+        audiometry: syncedAudio,
+      };
+    });
+    showToast('داده‌های اودیومتری بند ب برگه ۵ با موفقیت به برگه ۲ منتقل گردید.');
+  };
+
   const handleAudiometryChange = (updater: (prev: AudiometryDataState) => AudiometryDataState) => {
-    handleFormChange(prev => ({
-      ...prev,
-      audiometry: updater(prev.audiometry || INITIAL_AUDIOMETRY_STATE),
-    }));
+    handleFormChange(prev => {
+      const curAudio = prev.audiometry || INITIAL_AUDIOMETRY_STATE;
+      const nextAudio = updater(curAudio);
+
+      if (!autoSyncAudiometry) {
+        return {
+          ...prev,
+          audiometry: nextAudio,
+        };
+      }
+
+      const syncedParaclinical = syncAudiometryPage2ToPage5(nextAudio, prev.paraclinical);
+      return {
+        ...prev,
+        audiometry: nextAudio,
+        paraclinical: syncedParaclinical,
+      };
+    });
   };
 
   const handleMedicalHistoryChange = (updater: (prev: MedicalHistoryState) => MedicalHistoryState) => {
@@ -526,10 +605,31 @@ export default function Page() {
   };
 
   const handleParaclinicalChange = (updater: (prev: ParaclinicalAndFitnessState) => ParaclinicalAndFitnessState) => {
-    handleFormChange(prev => ({
-      ...prev,
-      paraclinical: updater(prev.paraclinical || INITIAL_PARACLINICAL_STATE),
-    }));
+    handleFormChange(prev => {
+      const curParaclinical = prev.paraclinical || INITIAL_PARACLINICAL_STATE;
+      const nextParaclinical = updater(curParaclinical);
+
+      if (!autoSyncAudiometry) {
+        return {
+          ...prev,
+          paraclinical: nextParaclinical,
+        };
+      }
+
+      const curPage5Audio = curParaclinical.page5Data?.audiometry;
+      const nextPage5Audio = nextParaclinical.page5Data?.audiometry;
+      let nextAudio = prev.audiometry || INITIAL_AUDIOMETRY_STATE;
+
+      if (nextPage5Audio && nextPage5Audio !== curPage5Audio) {
+        nextAudio = syncAudiometryPage5ToPage2(nextPage5Audio, nextAudio);
+      }
+
+      return {
+        ...prev,
+        paraclinical: nextParaclinical,
+        audiometry: nextAudio,
+      };
+    });
   };
 
   const handleFinalOpinionChange = (updater: (prev: FinalMedicalOpinionState) => FinalMedicalOpinionState) => {
@@ -936,6 +1036,9 @@ export default function Page() {
                 personData={personHeaderData}
                 data={formData.audiometry}
                 onChange={handleAudiometryChange}
+                isAutoSyncEnabled={autoSyncAudiometry}
+                onToggleAutoSync={toggleAutoSyncAudiometry}
+                onSyncFromPage5={handleSyncFromPage5ToPage2}
               />
             </div>
 
@@ -963,6 +1066,9 @@ export default function Page() {
                 personData={personHeaderData}
                 data={formData.paraclinical}
                 onChange={handleParaclinicalChange}
+                isAutoSyncEnabled={autoSyncAudiometry}
+                onToggleAutoSync={toggleAutoSyncAudiometry}
+                onSyncFromPage2={handleSyncFromPage2ToPage5}
               />
             </div>
 

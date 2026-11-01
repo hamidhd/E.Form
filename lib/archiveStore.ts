@@ -60,8 +60,8 @@ export const STORAGE_KEY_LEGACY_MAP = 'danial_steel_personnel_forms_map_v1';
  */
 export function extractRecordSummary(data: FormDataState): RecordSummary {
   const status: FitnessStatusType = 'fit';
-  const doctorName = data?.expertName || 'دکتر حمید رفیعیان';
-  const medicalCouncilCode = '142850';
+  const doctorName = data?.finalOpinion?.doctorName || 'دکتر محمد حقیقت';
+  const medicalCouncilCode = data?.finalOpinion?.healthExamCode || '142850';
   const fitnessSummaryText = data?.expertOpinion || 'تناسب با شغل مورد نظر احراز گردید.';
 
   const bloodPressure = '120/80';

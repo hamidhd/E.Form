@@ -384,7 +384,7 @@ export const PhysicalExamFormA4: React.FC<PhysicalExamFormA4Props> = ({
         },
         otherFindings: '',
         doctorInfo: {
-          doctorName: 'دکتر حمید رفیعیان',
+          doctorName: 'دکتر محمد حقیقت',
           medicalCouncilCode: '142850',
           examDate: personData.examDate || '1403/07/20',
         },
@@ -645,7 +645,7 @@ export const PhysicalExamFormA4: React.FC<PhysicalExamFormA4Props> = ({
                   <div>
                     <span className="font-bold text-neutral-800">نام و نام خانوادگی پزشک: </span>
                     <span className="font-extrabold text-black">
-                      {page4Exam.doctorInfo.doctorName || 'دکتر حمید رفیعیان'}
+                      {page4Exam.doctorInfo.doctorName || 'دکتر محمد حقیقت'}
                     </span>
                   </div>
                   <div>
