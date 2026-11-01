@@ -1,6 +1,6 @@
 [package]
 name = "occupational-health-exam"
-version = "0.3.3"
+version = "0.3.4"
 description = "سامانه رسمی صدور و چاپ معاینات شغلی وزارت بهداشت"
 authors = ["Hamid Rafiyan <rafiyanhamid1989@gmail.com>"]
 edition = "2021"
