@@ -30,7 +30,9 @@
   },
   "bundle": {
     "active": true,
-    "targets": "all",
+    "targets": [
+      "msi"
+    ],
     "category": "Medical",
     "shortDescription": "سامانه صدور و چاپ فرم استاندارد معاینات شغلی وزارت بهداشت",
     "longDescription": "نرم‌افزار دسکتاپ اختصاصی صدور، ارزیابی عوامل زیان‌آور شغلی و چاپ مستقیم در قطع A4 وزارت بهداشت",
