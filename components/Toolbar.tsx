@@ -24,6 +24,7 @@ import {
   FileCheck2,
   UserPlus,
   FilePlus,
+  BarChart3,
 } from 'lucide-react';
 import { Person } from '@/lib/personnelData';
 import packageInfo from '@/package.json';
@@ -50,6 +51,7 @@ interface ToolbarProps {
   viewMode: PageViewMode;
   onViewModeChange: (mode: PageViewMode) => void;
   onOpenArchive?: () => void;
+  onOpenAnalytics?: () => void;
   onOpenSaveToArchive?: () => void;
   onQuickSaveDossier?: () => void;
   archiveRecordsCount?: number;
@@ -76,6 +78,7 @@ export const Toolbar: React.FC<ToolbarProps> = ({
   viewMode,
   onViewModeChange,
   onOpenArchive,
+  onOpenAnalytics,
   onOpenSaveToArchive,
   onQuickSaveDossier,
   archiveRecordsCount = 0,
@@ -316,6 +319,19 @@ export const Toolbar: React.FC<ToolbarProps> = ({
             >
               <Archive className="w-3.5 h-3.5 text-indigo-600" />
               <span>بایگانی ({archiveRecordsCount})</span>
+            </button>
+          )}
+
+          {/* Analytics & Statistical Charts Button */}
+          {onOpenAnalytics && (
+            <button
+              type="button"
+              onClick={onOpenAnalytics}
+              className="inline-flex items-center gap-1.5 px-2.5 py-1.5 bg-blue-50 hover:bg-blue-100 border border-blue-300 text-blue-800 font-bold rounded-lg text-[8pt] shadow-2xs transition-colors cursor-pointer"
+              title="نمودارها و داشبورد آماری سلامت شاغلین (توزیع ماهانه، نتایج سلامت و مقایسه واحدها)"
+            >
+              <BarChart3 className="w-3.5 h-3.5 text-blue-600" />
+              <span className="whitespace-nowrap">نمودارهای آماری</span>
             </button>
           )}
 

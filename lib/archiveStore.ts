@@ -59,13 +59,35 @@ export const STORAGE_KEY_LEGACY_MAP = 'danial_steel_personnel_forms_map_v1';
  * استخراج خلاصه وضعیت شاغل از اطلاعات فرم ۵ صفحه‌ای
  */
 export function extractRecordSummary(data: FormDataState): RecordSummary {
-  const status: FitnessStatusType = 'fit';
+  let status: FitnessStatusType = 'fit';
+  if (data?.finalOpinion?.fitnessResult === 'unfit') {
+    status = 'unfit';
+  } else if (data?.finalOpinion?.fitnessResult === 'conditional') {
+    status = 'conditional';
+  } else if (data?.finalOpinion?.fitnessResult === 'fit') {
+    status = 'fit';
+  } else if (data?.finalOpinion?.referrals && data.finalOpinion.referrals.some(r => r.referralReason?.trim() || r.specialtyType?.trim())) {
+    status = 'referral';
+  } else if (data?.paraclinical?.fitness?.status) {
+    status = data.paraclinical.fitness.status;
+  }
+
   const doctorName = data?.finalOpinion?.doctorName || 'دکتر محمد حقیقت';
   const medicalCouncilCode = data?.finalOpinion?.healthExamCode || '142850';
-  const fitnessSummaryText = data?.expertOpinion || 'تناسب با شغل مورد نظر احراز گردید.';
+  const fitnessSummaryText =
+    data?.finalOpinion?.medicalRecommendations ||
+    data?.expertOpinion ||
+    'تناسب با شغل مورد نظر احراز گردید.';
 
-  const bloodPressure = '120/80';
-  const bmi = '24.2';
+  let bloodPressure = '120/80';
+  if (data?.physicalExam?.vitalSigns?.systolicBp && data?.physicalExam?.vitalSigns?.diastolicBp) {
+    bloodPressure = `${data.physicalExam.vitalSigns.systolicBp}/${data.physicalExam.vitalSigns.diastolicBp}`;
+  }
+
+  let bmi = '24.2';
+  if (data?.physicalExam?.vitalSigns?.bmi) {
+    bmi = data.physicalExam.vitalSigns.bmi;
+  }
 
   const audio = data?.audiometry;
   const calcPta = (thresholds?: EarThresholds) => {
@@ -96,7 +118,11 @@ export function extractRecordSummary(data: FormDataState): RecordSummary {
     hearingLabel = 'افت شنوایی خفیف تا متوسط';
   }
 
-  const spirometryPattern = 'نرمال';
+  const spirometryPattern =
+    data?.paraclinical?.spirometry?.pattern ||
+    data?.finalOpinion?.medicalRecommendations?.includes('تنفسی')
+      ? 'انسدادی خفیف'
+      : 'نرمال';
 
   return {
     fitnessStatus: status,
@@ -196,74 +222,178 @@ export function buildInitialFormDataForPerson(
  */
 export function generateDefaultSeedArchive(): PersonnelArchiveRecord[] {
   const seedRecords: PersonnelArchiveRecord[] = [];
-  const selectedEmployees = PERSONNEL_LIST.slice(0, 8); // ۸ پرسنل اول شرکت
+  const selectedEmployees = PERSONNEL_LIST.slice(0, 16); // ۱۶ پرسنل از واحدهای مختلف شرکت
+
+  // ماه‌ها و روزهای نمونه برای ایجاد روند ماهانه واقعی در آمار
+  const months1402 = ['02/10', '03/15', '05/20', '06/25', '07/12', '08/18', '09/05', '10/14'];
+  const months1403 = ['01/22', '02/18', '04/05', '05/15', '06/20', '07/10', '08/24', '10/08', '11/12'];
+  const months1404 = ['01/15', '02/20', '03/10', '04/18', '05/08', '06/14', '07/20', '08/02'];
 
   selectedEmployees.forEach((person, idx) => {
-    // ۱. پرونده قدیمی: معاینات بدو استخدام یا دوره‌ای سال ۱۴۰۲
-    const oldDate = '1402/06/15';
-    const oldForm = buildInitialFormDataForPerson(person, 'periodic', oldDate, 'سال ۱۴۰۲');
-    const oldRecord: PersonnelArchiveRecord = {
+    // وضعیت سلامت متنوع برای تست دقیق نمودارها
+    let fitnessStatus: 'fit' | 'conditional' | 'referral' | 'unfit' = 'fit';
+    let recommendations = 'تناسب کامل با شغل احراز گردید. استفاده مستمر از وسایل حفاظت فردی مصوب.';
+    let systolic = '120';
+    let diastolic = '80';
+    let bmiVal = '24.2';
+    let hasNihl = false;
+
+    if (idx % 5 === 1) {
+      fitnessStatus = 'conditional';
+      recommendations = 'مشروط: لزوم استفاده اجباری از گوشی ایرپلاگ دوبل در محیط پرس و محدودیت حمل بار بیش از ۱۵ کیلوگرم.';
+      systolic = '130';
+      diastolic = '85';
+      bmiVal = '27.4';
+      hasNihl = true;
+    } else if (idx % 7 === 2) {
+      fitnessStatus = 'referral';
+      recommendations = 'ارجاع به متخصص قلب و عروق جهت کنترل پرفشاری خون و بازسنجی پس از درمان دارویی.';
+      systolic = '150';
+      diastolic = '95';
+      bmiVal = '31.2';
+    } else if (idx === 11) {
+      fitnessStatus = 'unfit';
+      recommendations = 'عدم تناسب در شغل پرسکاری سنگین به دلیل دیسکوپاتی کمری؛ پیشنهاد تغییر شغل به واحد سبک‌تر.';
+      systolic = '135';
+      diastolic = '85';
+      bmiVal = '29.0';
+    }
+
+    // ۱. پرونده سال ۱۴۰۲
+    const date1402 = `1402/${months1402[idx % months1402.length]}`;
+    const form1402 = buildInitialFormDataForPerson(person, 'periodic', date1402, 'سال ۱۴۰۲');
+    form1402.finalOpinion = {
+      ...form1402.finalOpinion!,
+      fitnessResult: idx % 6 === 1 ? 'conditional' : 'fit',
+      doctorName: 'دکتر محمد حقیقت',
+      medicalRecommendations: recommendations,
+    };
+    if (form1402.physicalExam?.vitalSigns) {
+      form1402.physicalExam.vitalSigns.systolicBp = systolic;
+      form1402.physicalExam.vitalSigns.diastolicBp = diastolic;
+      form1402.physicalExam.vitalSigns.bmi = bmiVal;
+    }
+    seedRecords.push({
       id: `rec_${person.code}_1402_periodic`,
       personCode: person.code,
       personName: `${person.fname} ${person.lname}`,
       nationalId: person.natid,
       dept: person.dept,
       jobtitle: person.jobtitle,
-      recordTitle: `معاینات دوره‌ای سال ۱۴۰۲ (سوابق گذشته)`,
-      examDate: oldDate,
+      recordTitle: `معاینات دوره‌ای سال ۱۴۰۲`,
+      examDate: date1402,
       examType: 'periodic',
       periodicTurn: 'سال ۱۴۰۲',
-      notes: 'پرونده بایگانی‌شده معاینات سلامت شغلی سال ۱۴۰۲ - ثبت‌شده در آرشیو',
-      summary: extractRecordSummary(oldForm),
-      createdAt: '1402/06/15',
-      updatedAt: '1402/06/15',
-      data: oldForm,
-    };
-    seedRecords.push(oldRecord);
+      notes: 'پرونده بایگانی‌شده معاینات سلامت شغلی سال ۱۴۰۲',
+      summary: extractRecordSummary(form1402),
+      createdAt: date1402,
+      updatedAt: date1402,
+      data: form1402,
+    });
 
     // ۲. پرونده سال ۱۴۰۳
-    const midDate = '1403/06/20';
-    const midForm = buildInitialFormDataForPerson(person, 'periodic', midDate, 'سال ۱۴۰۳');
-    if (midForm.audiometry) {
-      // شبیه‌سازی نتایج شنوایی واقعی
-      midForm.audiometry.rightAC = {
+    const date1403 = `1403/${months1403[idx % months1403.length]}`;
+    const form1403 = buildInitialFormDataForPerson(person, 'periodic', date1403, 'سال ۱۴۰۳');
+    const res1403: 'fit' | 'conditional' | 'unfit' =
+      fitnessStatus === 'referral'
+        ? 'conditional'
+        : fitnessStatus;
+    form1403.finalOpinion = {
+      ...form1403.finalOpinion!,
+      fitnessResult: res1403,
+      referrals:
+        fitnessStatus === 'referral'
+          ? [
+              {
+                id: 1,
+                date: date1403,
+                referralReason: 'کنترل پرفشاری خون و بررسی‌های تکمیلی',
+                specialtyType: 'متخصص قلب و عروق',
+                referralResult: 'تحت درمان دارویی',
+              },
+            ]
+          : [],
+      doctorName: 'دکتر محمد حقیقت',
+      medicalRecommendations: recommendations,
+    };
+    if (form1403.physicalExam?.vitalSigns) {
+      form1403.physicalExam.vitalSigns.systolicBp = systolic;
+      form1403.physicalExam.vitalSigns.diastolicBp = diastolic;
+      form1403.physicalExam.vitalSigns.bmi = bmiVal;
+    }
+    if (form1403.audiometry) {
+      form1403.audiometry.rightAC = {
         hz500: '15',
         hz1000: '15',
         hz2000: '15',
-        hz4000: (20 + (idx % 3) * 10).toString(),
+        hz4000: (hasNihl ? 45 : 20 + (idx % 3) * 5).toString(),
       };
-      midForm.audiometry.leftAC = {
+      form1403.audiometry.leftAC = {
         hz500: '10',
-        hz1000: '10',
+        hz1000: '15',
         hz2000: '15',
-        hz4000: (15 + (idx % 2) * 10).toString(),
+        hz4000: (hasNihl ? 40 : 15 + (idx % 2) * 5).toString(),
       };
-      midForm.audiometry.rightDiagnosis = 'شنوایی طبیعی دوگوش';
-      midForm.audiometry.leftDiagnosis = 'شنوایی طبیعی دوگوش';
+      form1403.audiometry.nihlNotch = hasNihl ? 'yes' : 'no';
+      form1403.audiometry.rightDiagnosis = hasNihl ? 'افت ناشی از نویز (NIHL)' : 'طبیعی';
+      form1403.audiometry.leftDiagnosis = hasNihl ? 'افت ناشی از نویز (NIHL)' : 'طبیعی';
     }
-    const midRecord: PersonnelArchiveRecord = {
+    seedRecords.push({
       id: `rec_${person.code}_1403_periodic`,
       personCode: person.code,
       personName: `${person.fname} ${person.lname}`,
       nationalId: person.natid,
       dept: person.dept,
       jobtitle: person.jobtitle,
-      recordTitle: `معاینات دوره‌ای سال ۱۴۰۳ (نوبت پیشین)`,
-      examDate: midDate,
+      recordTitle: `معاینات دوره‌ای سال ۱۴۰۳`,
+      examDate: date1403,
       examType: 'periodic',
       periodicTurn: 'سال ۱۴۰۳',
       notes: 'معاینات دوره‌ای سلامت شغلی سال ۱۴۰۳ - پایش عوامل زیان‌آور محیط کار',
-      summary: extractRecordSummary(midForm),
-      createdAt: '1403/06/20',
-      updatedAt: '1403/06/20',
-      data: midForm,
-    };
-    seedRecords.push(midRecord);
+      summary: extractRecordSummary(form1403),
+      createdAt: date1403,
+      updatedAt: date1403,
+      data: form1403,
+    });
 
     // ۳. پرونده جدید سال جاری (۱۴۰۴)
-    const newDate = getTodayShamsiDate();
-    const newForm = buildInitialFormDataForPerson(person, 'periodic', newDate, 'سال جاری ۱۴۰۴');
-    const newRecord: PersonnelArchiveRecord = {
+    const date1404 = `1404/${months1404[idx % months1404.length]}`;
+    const form1404 = buildInitialFormDataForPerson(person, 'periodic', date1404, 'سال ۱۴۰۴');
+    const res1404: 'fit' | 'conditional' | 'unfit' =
+      fitnessStatus === 'referral'
+        ? 'conditional'
+        : fitnessStatus;
+    form1404.finalOpinion = {
+      ...form1404.finalOpinion!,
+      fitnessResult: res1404,
+      referrals:
+        fitnessStatus === 'referral'
+          ? [
+              {
+                id: 1,
+                date: date1404,
+                referralReason: 'کنترل پرفشاری خون و بررسی‌های تکمیلی',
+                specialtyType: 'متخصص قلب و عروق',
+                referralResult: 'تحت درمان دارویی',
+              },
+            ]
+          : [],
+      doctorName: 'دکتر محمد حقیقت',
+      medicalRecommendations: recommendations,
+    };
+    if (form1404.physicalExam?.vitalSigns) {
+      form1404.physicalExam.vitalSigns.systolicBp = systolic;
+      form1404.physicalExam.vitalSigns.diastolicBp = diastolic;
+      form1404.physicalExam.vitalSigns.bmi = bmiVal;
+    }
+    if (form1404.audiometry && hasNihl) {
+      form1404.audiometry.rightAC = { hz500: '20', hz1000: '20', hz2000: '25', hz4000: '50' };
+      form1404.audiometry.leftAC = { hz500: '15', hz1000: '20', hz2000: '20', hz4000: '45' };
+      form1404.audiometry.nihlNotch = 'yes';
+      form1404.audiometry.rightDiagnosis = 'افت ناشی از نویز (NIHL)';
+      form1404.audiometry.leftDiagnosis = 'افت ناشی از نویز (NIHL)';
+    }
+    seedRecords.push({
       id: `rec_${person.code}_1404_periodic`,
       personCode: person.code,
       personName: `${person.fname} ${person.lname}`,
@@ -271,16 +401,15 @@ export function generateDefaultSeedArchive(): PersonnelArchiveRecord[] {
       dept: person.dept,
       jobtitle: person.jobtitle,
       recordTitle: `معاینات دوره‌ای سال ۱۴۰۴ (پرونده جاری)`,
-      examDate: newDate,
+      examDate: date1404,
       examType: 'periodic',
       periodicTurn: 'نوبت اول ۱۴۰۴',
       notes: 'پرونده سلامت شغلی سال جاری - ثبت اطلاعات ۵ برگی استاندارد وزارت بهداشت',
-      summary: extractRecordSummary(newForm),
-      createdAt: newDate,
-      updatedAt: newDate,
-      data: newForm,
-    };
-    seedRecords.push(newRecord);
+      summary: extractRecordSummary(form1404),
+      createdAt: date1404,
+      updatedAt: date1404,
+      data: form1404,
+    });
   });
 
   return seedRecords;

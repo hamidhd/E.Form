@@ -36,6 +36,7 @@ import {
   Folder,
   FolderCheck,
   Layers as LayersIcon,
+  BarChart3,
 } from 'lucide-react';
 import { Person, PERSONNEL_LIST } from '@/lib/personnelData';
 import {
@@ -68,6 +69,7 @@ interface PersonnelArchiveModalProps {
   onLoadRecord: (record: PersonnelArchiveRecord) => void;
   onPrintRecord: (record: PersonnelArchiveRecord) => void;
   onOpenSaveModal: () => void;
+  onOpenAnalytics?: () => void;
 }
 
 export type ArchiveTab = 'person' | 'departments' | 'company' | 'compare' | 'backup';
@@ -82,6 +84,7 @@ export const PersonnelArchiveModal: React.FC<PersonnelArchiveModalProps> = ({
   onLoadRecord,
   onPrintRecord,
   onOpenSaveModal,
+  onOpenAnalytics,
 }) => {
   const [activeTab, setActiveTab] = useState<ArchiveTab>('person');
   const [searchQuery, setSearchQuery] = useState('');
@@ -435,6 +438,20 @@ export const PersonnelArchiveModal: React.FC<PersonnelArchiveModalProps> = ({
               <Download className="w-4 h-4 text-emerald-600" />
               <span>پشتیبان‌گیری و خروجی داده‌ها</span>
             </button>
+
+            {onOpenAnalytics && (
+              <button
+                onClick={() => {
+                  onClose();
+                  onOpenAnalytics();
+                }}
+                className="flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-bold transition-all cursor-pointer bg-blue-50 hover:bg-blue-100 text-blue-700 border border-blue-200 shadow-2xs"
+                title="مشاهده داشبورد و نمودارهای آماری سلامت شاغلین (Recharts)"
+              >
+                <BarChart3 className="w-4 h-4 text-blue-600" />
+                <span>نمودارهای آماری سلامت</span>
+              </button>
+            )}
           </div>
 
           {/* Quick active indicator */}

@@ -23,6 +23,7 @@ import { Person, PERSONNEL_LIST } from '@/lib/personnelData';
 import { DEPARTMENT_HAZARD_MAP, HAZARD_LABELS } from '@/lib/hazardsData';
 import { getTodayShamsiDate } from '@/lib/dateUtils';
 import { PrintPreviewModal } from '@/components/PrintPreviewModal';
+import { AnalyticsDashboardModal } from '@/components/AnalyticsDashboardModal';
 import { syncAudiometryPage2ToPage5, syncAudiometryPage5ToPage2 } from '@/lib/audiometrySync';
 import {
   CheckCircle2,
@@ -395,6 +396,7 @@ export default function Page() {
   const [isSidebarOpen, setIsSidebarOpen] = useState<boolean>(true);
   const [showPrintPreviewModal, setShowPrintPreviewModal] = useState<boolean>(false);
   const [showArchiveModal, setShowArchiveModal] = useState<boolean>(false);
+  const [showAnalyticsModal, setShowAnalyticsModal] = useState<boolean>(false);
   const [showSaveArchiveModal, setShowSaveArchiveModal] = useState<boolean>(false);
   const [showClearModal, setShowClearModal] = useState<boolean>(false);
   const [showSaveNewPersonnelModal, setShowSaveNewPersonnelModal] = useState<boolean>(false);
@@ -919,6 +921,7 @@ export default function Page() {
         viewMode={viewMode}
         onViewModeChange={setViewMode}
         onOpenArchive={() => setShowArchiveModal(true)}
+        onOpenAnalytics={() => setShowAnalyticsModal(true)}
         onOpenSaveToArchive={() => setShowSaveArchiveModal(true)}
         onQuickSaveDossier={handleQuickSaveDossier}
         archiveRecordsCount={archiveRecords.length}
@@ -1187,6 +1190,17 @@ export default function Page() {
           setShowArchiveModal(false);
           setShowPrintPreviewModal(true);
         }}
+        onOpenAnalytics={() => {
+          setShowArchiveModal(false);
+          setShowAnalyticsModal(true);
+        }}
+      />
+
+      {/* Analytics & Statistical Charts Dashboard Modal (Recharts) */}
+      <AnalyticsDashboardModal
+        isOpen={showAnalyticsModal}
+        onClose={() => setShowAnalyticsModal(false)}
+        records={archiveRecords}
       />
 
       {/* Save to Archive Modal */}
